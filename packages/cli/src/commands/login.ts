@@ -77,7 +77,7 @@ export async function withAgent<T>(
   } catch (e) {
     const gone = ['ENOENT', 'ECONNREFUSED'].includes(String((e as { code?: unknown }).code))
     if (!gone && (e as Error).message !== 'agent: the socket closed') throw e
-    throw new CliError('agent-locked', `no agent listens at ${path}: run ac login`)
+    throw new CliError('agent-locked', `no agent listens at ${path}: run bag login`)
   } finally {
     client.close()
   }
@@ -114,7 +114,7 @@ export async function publishAddress(
   const file = join(home, `logout-record-${r.iat}.json`)
   writeFileSync(file, serializeRecord(r), { mode: 0o600, flag: 'wx' })
   io.err(`bag: the logout record is kept in ${file}; it revokes ${r.revoked.join(' ')}`)
-  for (const url of failed) io.err(`bag: publish it again: ac publish ${url} ${file}`)
+  for (const url of failed) io.err(`bag: publish it again: bag publish ${url} ${file}`)
   if (failed.length === 0) throw new CliError('no-relays', `the address record of ${r.key} names no relay`)
   return 1
 }
@@ -253,7 +253,7 @@ export function undate(io: Io, home: string, address: string, subjects: readonly
 /** A device's end: each session subject still live and until when, and the one step that cuts them, on P's side. */
 export function unrevoked(io: Io, held: string, subjects: LogoutOutcome['unrevoked'] = []): boolean {
   for (const u of subjects) io.out(`unrevoked ${u.sub} until ${instant(u.until)}`)
-  const step = `on the principal's machine, after its ac logout: ac record address <name> --relay <url> --revoke ${held}`
+  const step = `on the principal's machine, after its bag logout: bag record address <name> --relay <url> --revoke ${held} --out <file>, then bag publish <url> <file>`
   if (subjects.length > 0) io.err(`bag: to end them now, ${step}`)
   return subjects.length > 0
 }
@@ -345,7 +345,7 @@ export async function login(args: readonly string[], io: Io): Promise<number> {
         records.set('address', r.address)
       } catch (e) {
         io.err(
-          `login: no new epoch: ${(e as Error).message}; senders get resolve-failed once the newest key record lapses (ac keys rotate ${held.name} --relay <url> publishes one)`,
+          `login: no new epoch: ${(e as Error).message}; senders get resolve-failed once the newest key record lapses (bag keys rotate ${held.name} --relay <url> publishes one)`,
         )
       }
     }

@@ -67,7 +67,7 @@ Options, all optional but `--as` and `--relay`:
 | `--rendezvous <url>` | the relay the invitation meets at, when it is not `--relay` |
 | `--ttl <seconds>` | the life of an invite, 1 to 600, default 600 (invite side only) |
 | `--trust-domain <host>` | trust every agent of a domain (`domain:<host>`), not just this peer's key |
-| `--allow-private-relays` | allow a relay on a loopback or private address |
+| `--allow-private-relays` | turn the relay address check off for every relay, other people's included; the run writes one line to stderr saying so |
 | `--dir <home>` | the home, else `$AC_HOME`, else `$HOME/.bag` |
 
 The security check is the read-out of the six digits by a different channel than the code: it catches a code tampered

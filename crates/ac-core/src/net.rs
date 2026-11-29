@@ -1,12 +1,14 @@
 //! The private-address guard (spec/SPEC.md §10): whether an IP address may be the target of
 //! a fetch that another party chose, such as the relay reading the well-known record of a domain an accept-from record
 //! names. It parses and classifies only; the caller resolves a host and passes every address it got.
-//! `packages/core/src/net.ts` classifies the same way, and both are tested on one table of cases.
+//! `packages/core/src/net.ts` holds the same table, and both are tested on one case file, `spec/vectors/net.json`.
 //!
-//! Not public: the IANA special-purpose ranges ([`Category`] names each), in IPv4 `0/8`, `10/8`, `100.64/10`,
-//! `127/8`, `169.254/16`, `172.16/12`, `192.0.0/24`, `192.0.2/24`, `192.88.99/24`, `192.168/16`, `198.18/15`,
-//! `198.51.100/24`, `203.0.113/24`, `224/4` and `240/4`, and in IPv6 `::`, `::1`, `fc00::/7`, `fe80::/10`,
-//! `ff00::/8`, `2001:db8::/32`, `3fff::/20`, `2001::/23`, `2002::/16` and everything outside `2000::/3`. An
+//! Not public: every block of the IANA IPv4 and IPv6 Special-Purpose Address Registries (Last Updated 2025-10-09),
+//! its anycast blocks too, and multicast ([`Category`] names each): in IPv4 `0/8`, `10/8`, `100.64/10`, `127/8`,
+//! `169.254/16`, `172.16/12`, `192.0.0/24`, `192.0.2/24`, `192.31.196/24`, `192.52.193/24`, `192.88.99/24`,
+//! `192.168/16`, `192.175.48/24`, `198.18/15`, `198.51.100/24`, `203.0.113/24`, `224/4` and `240/4`, and in IPv6 `::`,
+//! `::1`, `fc00::/7`, `fe80::/10`, `ff00::/8`, `2001:db8::/32`, `3fff::/20`, `2001::/23`, `2002::/16`,
+//! `2620:4f:8000::/48` and everything outside `2000::/3`. An
 //! IPv4-mapped address (`::ffff:0:0/96`) or a NAT64 one (`64:ff9b::/96`) takes the category of the IPv4 address it
 //! carries.
 
@@ -35,7 +37,8 @@ pub enum Category {
     Documentation,
     /// RFC 2544, `198.18.0.0/15`.
     Benchmarking,
-    /// IETF protocol assignments: `192.0.0.0/24`, `2001::/23` (Teredo among them) and `2002::/16` (6to4).
+    /// IETF protocol assignments: `192.0.0.0/24`, `2001::/23` (Teredo among them) and `2002::/16` (6to4); and the
+    /// anycast services `192.31.196.0/24`, `192.52.193.0/24`, `192.175.48.0/24` and `2620:4f:8000::/48`.
     Special,
     /// The rest that is not unicast on the Internet: `240.0.0.0/4` (with the broadcast address), `192.88.99.0/24`,
     /// and IPv6 outside `2000::/3`.
@@ -86,7 +89,7 @@ impl Category {
 }
 
 /// The IPv4 ranges that are not public, as (first octets, prefix length, category), checked in order.
-const V4: [(u32, u32, Category); 15] = [
+const V4: [(u32, u32, Category); 18] = [
     (0x0000_0000, 8, Category::Unspecified),
     (0x0a00_0000, 8, Category::Private),
     (0x6440_0000, 10, Category::Shared),
@@ -95,8 +98,11 @@ const V4: [(u32, u32, Category); 15] = [
     (0xac10_0000, 12, Category::Private),
     (0xc000_0000, 24, Category::Special),
     (0xc000_0200, 24, Category::Documentation),
+    (0xc01f_c400, 24, Category::Special),
+    (0xc034_c100, 24, Category::Special),
     (0xc058_6300, 24, Category::Reserved),
     (0xc0a8_0000, 16, Category::Private),
+    (0xc0af_3000, 24, Category::Special),
     (0xc612_0000, 15, Category::Benchmarking),
     (0xc633_6400, 24, Category::Documentation),
     (0xcb00_7100, 24, Category::Documentation),
@@ -105,11 +111,12 @@ const V4: [(u32, u32, Category); 15] = [
 ];
 
 /// The IPv6 ranges inside `2000::/3` that are not public, as (first bits, prefix length, category).
-const V6: [(u128, u32, Category); 4] = [
+const V6: [(u128, u32, Category); 5] = [
     (0x2001_0db8 << 96, 32, Category::Documentation),
     (0x3fff << 112, 20, Category::Documentation),
     (0x2001 << 112, 23, Category::Special),
     (0x2002 << 112, 16, Category::Special),
+    (0x2620_004f_8000 << 80, 48, Category::Special),
 ];
 
 fn in_prefix_v4(addr: u32, first: u32, prefix: u32) -> bool {

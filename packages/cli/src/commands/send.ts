@@ -9,7 +9,17 @@ import {
   type SendResult,
 } from '@usebag/edge'
 import { resolveHandle, withSession } from '@usebag/enterprise-client'
-import { CliError, flag, list, type Parsed, parse, relayUrl, req, str, UsageError } from '../args.ts'
+import {
+  CliError,
+  list,
+  type Parsed,
+  parse,
+  privateRelays,
+  relayList,
+  req,
+  str,
+  UsageError,
+} from '../args.ts'
 import { readChain } from '../chain.ts'
 import { CLI_SESSION, homeDir, type OpenEdge, openEdge } from '../home.ts'
 import { refuseLocalOnly } from '../identities.ts'
@@ -41,7 +51,7 @@ export function unpaired(io: Io, p: Parsed, to: readonly string[]): string | nul
     const home = homeDir(io, str(p, 'dir'))
     const known = NameBook.load(home).display(peer)
     if (known === null || known.former || !Object.hasOwn(readTrust(home), peer)) return null
-    return unpairedNote(known.name, peer, req(p, 'as'), relayUrl(req(p, 'relay')))
+    return unpairedNote(known.name, peer, req(p, 'as'), relayList(p)[0] as string)
   } catch {
     return null
   }
@@ -135,7 +145,7 @@ export async function send(args: readonly string[], io: Io): Promise<number> {
     options: {
       as: { type: 'string' },
       to: { type: 'string', multiple: true },
-      relay: { type: 'string' },
+      relay: { type: 'string', multiple: true },
       type: { type: 'string' },
       body: { type: 'string' },
       auth: { type: 'string' },
@@ -206,14 +216,17 @@ export function openSender(io: Io, p: Parsed, to: string[] = []): { opened: Open
   const groups = groupStore(home, req(p, 'as'))
   const held = to.length === 1 && isAddress(g) && !groups.state(g) && groups.generations(g).length > 0
   const records = loadRecords(str(p, 'policy'), str(p, 'members'), io.clock.now())
+  // The first --relay is the one the edge sends through; every other given is one of the identity's own for this run.
+  const [relay, ...more] = relayList(p)
   const opened = openEdge(io, {
     home,
     name: req(p, 'as'),
-    relay: relayUrl(req(p, 'relay')),
+    relay: relay as string,
+    own: more,
     client: io.relay({}),
     policy: withRecords({ roots: [], types: [] }, records),
     auth: chain !== undefined ? readChain(chain) : held ? [membershipHop(groups, g)] : [],
-    allowPrivateRelays: flag(p, 'allow-private-relays'),
+    allowPrivateRelays: privateRelays(io, p),
   })
   return { opened, records }
 }

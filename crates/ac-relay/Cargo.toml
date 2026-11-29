@@ -29,6 +29,13 @@ tracing-subscriber = { version = "=0.3.23", default-features = false, features =
 # cookies, no proxy support compiled in beyond ureq's own (turned off in code).
 ureq = { version = "=3.5.0", default-features = false, features = ["rustls"] }
 
+[features]
+# The three test-only flags (--well-known-insecure-http, --well-known-resolve, --dns-resolve), for the crate's own
+# integration tests and the e2e harness's test relay. Off by default: the released relay has none of them.
+test-flags = []
+
 [dev-dependencies]
+# The crate itself with test-flags, so that `cargo test` builds the relay its integration tests run with the flags.
+ac-relay = { path = ".", features = ["test-flags"] }
 futures-util = "=0.3.34"
 tokio-tungstenite = "=0.29.0"

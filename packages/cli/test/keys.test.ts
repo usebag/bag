@@ -351,7 +351,7 @@ describe('keys rotate', () => {
       expect(refused).toEqual({
         code: 1,
         out: [],
-        err: ['bag: window-open: a login window holds jane: run ac logout first'],
+        err: ['bag: window-open: a login window holds jane: run bag logout --as jane first'],
       })
       expect([relay.published.length, epochStore(dir).epochs(address)]).toEqual([published, []])
       // The record has no sealing key: the window's logout re-signs nothing that an epoch changes, so the epoch goes out.
@@ -611,7 +611,7 @@ describe('keys prune', () => {
       expect(await cli(io, 'keys', 'prune', 'bob', '--dir', dir)).toEqual({
         code: 1,
         out: [],
-        err: ['bag: window-open: a login window holds jane: run ac logout first'],
+        err: ['bag: window-open: a login window holds jane: run bag logout --as jane first'],
       })
       expect(keyFile(dir)).toEqual(before)
     } finally {

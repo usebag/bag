@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type AddressRecord, isAddress, parseRecord, toHex, verifyRecord, verifyRotation } from '@usebag/core'
-import { RelayError } from '@usebag/edge'
+import { GUARD_OFF_LINE, INCOMPLETE_REVOCATION, RelayError } from '@usebag/edge'
 import { afterAll, describe, expect, it } from 'vitest'
 import { T0, tempDir, testIo } from './support/io.ts'
 import { MemoryRelay } from './support/relay.ts'
@@ -249,7 +249,7 @@ describe('publish and health: the relay calls that need no identity', () => {
     const relays = ['--relay', RELAY, '--relay', other]
     await cli(io, 'record', 'address', 'alice', ...relays, '--revoke', gone, '--out', file, '--dir', dir)
     relay.failRecordPublish.set(other, new RelayError(null, 0, null, 'down'))
-    const ran = await cli(io, 'publish', RELAY, file)
+    const ran = await cli(io, 'publish', RELAY, file, '--allow-private-relays')
     expect(ran.code).toBe(3)
     expect(ran.out).toEqual([
       `failed address ${alice} ${other} unreachable`,
@@ -257,6 +257,125 @@ describe('publish and health: the relay calls that need no identity', () => {
       `ok address ${alice}`,
     ])
     expect(relay.published).toEqual([RELAY, other])
+  })
+
+  it('names the transport cause of a listed relay that gave no answer on its failed line', async () => {
+    const relay = new MemoryRelay()
+    const io = testIo(relay)
+    const dir = home()
+    const alice = (await cli(io, 'keygen', '--new', 'alice', '--dir', dir)).out[0] as string
+    const gone = (await cli(io, 'keygen', '--new', 'gone', '--dir', dir)).out[0] as string
+    const other = 'http://8.8.8.8:8080'
+    const file = join(dir, 'alice.json')
+    await cli(
+      io,
+      'record',
+      'address',
+      'alice',
+      '--relay',
+      RELAY,
+      '--relay',
+      other,
+      '--revoke',
+      gone,
+      '--out',
+      file,
+      '--dir',
+      dir,
+    )
+    const refused = Object.assign(new RelayError(null, 0, null, 'fetch failed (ECONNREFUSED)'), {
+      transport: 'ECONNREFUSED',
+    })
+    relay.failRecordPublish.set(other, refused)
+    const ran = await cli(io, 'publish', RELAY, file)
+    expect([ran.code, ran.out[0]]).toEqual([
+      3,
+      `failed address ${alice} ${other} unreachable (ECONNREFUSED: the relay refused the connection)`,
+    ])
+  })
+
+  // MemoryRelay answers in memory: no address here is called on any network.
+  it('checks the relays a revoking record lists, as send does: a private one is named resolve-failed, the others still take it, exit 3', async () => {
+    const relay = new MemoryRelay()
+    const io = testIo(relay)
+    const dir = home()
+    const alice = (await cli(io, 'keygen', '--new', 'alice', '--dir', dir)).out[0] as string
+    const gone = (await cli(io, 'keygen', '--new', 'gone', '--dir', dir)).out[0] as string
+    const [inside, open] = ['http://10.0.0.7:8080', 'http://8.8.8.8:8080']
+    const file = join(dir, 'alice.json')
+    const relays = ['--relay', RELAY, '--relay', inside, '--relay', open]
+    await cli(io, 'record', 'address', 'alice', ...relays, '--revoke', gone, '--out', file, '--dir', dir)
+    const ran = await cli(io, 'publish', RELAY, file)
+    expect(ran.code).toBe(3)
+    expect(ran.out).toEqual([
+      `failed address ${alice} ${inside} resolve-failed`,
+      `incomplete revocation ${alice} ${inside} resolve-failed: ${INCOMPLETE_REVOCATION}`,
+      `ok address ${alice}`,
+    ])
+    // The relay given on the command line is the person's own (a loopback one here); the private listed one is never called.
+    expect(relay.published).toEqual([RELAY, open])
+  })
+
+  it('offers a revoking record to a listed private relay with --allow-private-relays', async () => {
+    const relay = new MemoryRelay()
+    const io = testIo(relay)
+    const dir = home()
+    const alice = (await cli(io, 'keygen', '--new', 'alice', '--dir', dir)).out[0] as string
+    const gone = (await cli(io, 'keygen', '--new', 'gone', '--dir', dir)).out[0] as string
+    const inside = 'http://10.0.0.7:8080'
+    const file = join(dir, 'alice.json')
+    await cli(
+      io,
+      'record',
+      'address',
+      'alice',
+      '--relay',
+      RELAY,
+      '--relay',
+      inside,
+      '--revoke',
+      gone,
+      '--out',
+      file,
+      '--dir',
+      dir,
+    )
+    expect(await cli(io, 'publish', RELAY, file, '--allow-private-relays')).toEqual({
+      code: 0,
+      out: [`ok address ${alice}`],
+      err: [GUARD_OFF_LINE],
+    })
+    expect(relay.published).toEqual([RELAY, inside])
+  })
+
+  it("fails with the first relay's code when no relay takes the record and the listed one is refused", async () => {
+    const relay = new MemoryRelay()
+    const io = testIo(relay)
+    const dir = home()
+    await cli(io, 'keygen', '--new', 'alice', '--dir', dir)
+    const gone = (await cli(io, 'keygen', '--new', 'gone', '--dir', dir)).out[0] as string
+    const inside = 'http://10.0.0.7:8080'
+    const file = join(dir, 'alice.json')
+    await cli(
+      io,
+      'record',
+      'address',
+      'alice',
+      '--relay',
+      RELAY,
+      '--relay',
+      inside,
+      '--revoke',
+      gone,
+      '--out',
+      file,
+      '--dir',
+      dir,
+    )
+    relay.failRecordPublish.set(RELAY, new RelayError(null, 0, null, 'down'))
+    const ran = await cli(io, 'publish', RELAY, file)
+    expect([ran.code, ran.err]).toEqual([1, [expect.stringMatching(/^bag: unreachable: /)]])
+    expect(relay.published).toEqual([RELAY])
   })
 
   it('refuses a file that is not a record, a missing file and a bad relay URL, before any call', async () => {

@@ -2,7 +2,18 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { DEFAULT_TTL, GROUP_RECORD_TTL, MAX_ENVELOPE_BYTES, MEMBERSHIP_SECONDS } from '@usebag/core'
 import { GroupAdmin, GroupKeyStore } from '@usebag/edge'
-import { flag, int, list, type OptionSpec, parse, relayUrl, req, str, UsageError } from '../args.ts'
+import {
+  flag,
+  int,
+  list,
+  type OptionSpec,
+  parse,
+  privateRelays,
+  relayUrl,
+  req,
+  str,
+  UsageError,
+} from '../args.ts'
 import { homeDir, loadKeys, openEdge } from '../home.ts'
 import { refuseLocalOnly } from '../identities.ts'
 import type { Io } from '../io.ts'
@@ -41,7 +52,7 @@ export async function group(args: readonly string[], io: Io): Promise<number> {
   const [keys, store] = [loadKeys(io, home, name), groupStore(home, name)]
   const relays = store.state(keys.signing.address)?.relays ?? list(p, 'relay').map(relayUrl)
   const at = { home, name, keys, relay: relays[0] as string, client: io.relay({}), policy: SENDS_ONLY }
-  const opened = openEdge(io, { ...at, allowPrivateRelays: flag(p, 'allow-private-relays') })
+  const opened = openEdge(io, { ...at, own: relays, allowPrivateRelays: privateRelays(io, p) })
   const admin = new GroupAdmin({ edge: opened.edge, keys, store, clock: io.clock, rng: io.rng })
   const theirs = () =>
     [...new Set(admin.state().members.flatMap((m) => m.relays))].filter((u) => !relays.includes(u))

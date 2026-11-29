@@ -76,7 +76,7 @@ describe('the outbox reason unreachable: a try with no answer from its relay', (
     ])
     expect(lastLine(audit)).toEqual([
       'publish retry unreachable',
-      { relay: url, tries: 1, status: 0, next_at: T0 + 1, cause: 'unreachable' },
+      { relay: url, tries: 1, status: 0, next_at: T0 + 1, cause: 'unreachable', transport: 'ECONNREFUSED' },
     ])
     let t = sent.targets[0] as OutboxTarget
     const reasons = new Set<string | null>()
@@ -109,7 +109,14 @@ describe('the outbox reason unreachable: a try with no answer from its relay', (
       reasons.push(sent.targets[0]?.reason)
       const [step, detail] = lastLine(audit)
       lines.push(step)
-      expect(detail).toEqual({ relay: url, tries: 1, status: 0, next_at: T0 + 1, cause: 'unreachable' })
+      expect(detail).toEqual({
+        relay: url,
+        tries: 1,
+        status: 0,
+        next_at: T0 + 1,
+        cause: 'unreachable',
+        transport: 'ECONNREFUSED',
+      })
     }
     expect(reasons).toEqual(['unreachable', 'publish-failed'])
     expect(lines).toEqual(['publish retry unreachable', 'publish retry publish-failed'])

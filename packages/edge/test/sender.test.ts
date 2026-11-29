@@ -429,6 +429,7 @@ describe('Sender: resolve, build, persist, publish (spec/SPEC.md §9.1)', () => 
       clock: new FakeClock(),
       rng: seededRng('fault'),
       audit: failing,
+      lookup: PUBLIC_LOOKUP,
     })
     await expect(edge.send({ to: [P.carol.address], type: 't', body: 1 })).rejects.toThrow('disk full')
     expect(relay.published).toHaveLength(1)

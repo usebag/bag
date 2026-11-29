@@ -26,7 +26,7 @@ import {
   WELL_KNOWN_RECORD_PATH,
 } from '@usebag/core'
 import { type Audit, reasonOf } from './audit.ts'
-import { GuardRefused, guardRefusal, type RelayGuard } from './net.ts'
+import { GuardRefused, guarded, type RelayGuard } from './net.ts'
 import { Pins } from './pins.ts'
 import { type CacheKind, type Clock, type EdgeStore, type RecordSource, RelayError } from './ports.ts'
 
@@ -502,18 +502,16 @@ export class Resolver {
   async #answer(url: string, address: string, kind: RecordKind): Promise<RelayAnswer> {
     const tried = (outcome: string): Tried => ({ relay: recorded(url), outcome })
     try {
-      const refusal = guardRefusal(this.#o.guard, url)
-      const refused = refusal instanceof Promise ? await refusal : refusal
-      if (refused !== null) {
-        return { url, tried: tried('refused'), failure: new AcError('resolve-failed', refused.detail) }
-      }
-      const bytes = await this.#o.source.relayRecord(url, address, kind)
+      const bytes = await guarded(this.#o.guard, url, () => this.#o.source.relayRecord(url, address, kind))
       if (bytes === null) return { url, tried: tried('none') }
       const record = this.#verify(bytes, kind)
       if (record.kind === 'key' && record.key !== address)
         throw new AcError('bad-record', 'a key record of another key')
       return { url, tried: tried('found'), record }
     } catch (e) {
+      if (e instanceof GuardRefused) {
+        return { url, tried: tried('refused'), failure: new AcError('resolve-failed', e.refusal.detail) }
+      }
       return { url, tried: tried(outcomeOf(e)), failure: e }
     }
   }
@@ -632,19 +630,18 @@ export class Resolver {
   }
 
   /**
-   * One source asked by a lookup: `read` fetches and verifies, null for none. A relay URL in `guarded` goes through the
-   * guard first, here; a fetch at an origin goes through it in the source, which throws GuardRefused.
+   * One source asked by a lookup: `read` fetches and verifies, null for none. A relay URL in `at` is judged by the
+   * guard here, and `read` runs connected to the address it checked; a fetch at an origin goes through it in the source,
+   * which throws GuardRefused.
    */
   async #ask(
     relay: string,
     kind: LookupKind,
     read: () => Promise<Found | null>,
-    guarded?: string,
+    at?: string,
   ): Promise<LookupResult> {
     try {
-      const refused = guarded === undefined ? null : await guardRefusal(this.#o.guard, guarded)
-      if (refused !== null) return { relay, kind, outcome: 'refused', detail: refused.detail }
-      const found = await read()
+      const found = at === undefined ? await read() : await guarded(this.#o.guard, at, read)
       return found === null ? { relay, kind, outcome: 'none' } : { relay, kind, outcome: 'found', ...found }
     } catch (e) {
       if (e instanceof GuardRefused) return { relay, kind, outcome: 'refused', detail: e.refusal.detail }

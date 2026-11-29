@@ -142,9 +142,11 @@ async fn trust_domain_test_only_flags_warn_after_listening_and_a_domain_root_res
         (log[0]["well_known_timeout"].as_u64(), log[0]["well_known_cache_max"].as_u64()),
         (Some(5), Some(86_400))
     );
-    assert_eq!(log[1]["event"], "well-known-insecure-http");
+    // A test build says so first (src/main.rs, warn_test_build), then each flag's warning.
+    assert_eq!(log[1]["event"], "test-flags-build");
+    assert_eq!(log[2]["event"], "well-known-insecure-http");
     assert_eq!(
-        (log[2]["event"].as_str(), log[2]["hosts"].as_str()),
+        (log[3]["event"].as_str(), log[3]["hosts"].as_str()),
         (Some("well-known-resolve"), Some(resolve.as_str()))
     );
     let pinned: Vec<&serde_json::Value> = log.iter().filter(|f| f["event"] == "well-known").collect();
@@ -357,7 +359,10 @@ fn trust_domain_a_bad_queued_request_is_refused_and_skipped_and_the_relay_starts
     // The hourly `store-size` line follows `listening`; it is not what this test reads.
     let events: Vec<_> =
         log.iter().map(|f| f["event"].as_str().unwrap_or_default()).filter(|e| *e != "store-size").collect();
-    assert_eq!(events, ["pin-reset-refused", "pin-reset-refused", "pin-reset", "listening", "stopped"]);
+    assert_eq!(
+        events,
+        ["pin-reset-refused", "pin-reset-refused", "pin-reset", "listening", "test-flags-build", "stopped"]
+    );
     assert_eq!((log[0]["line"].as_u64(), log[1]["line"].as_u64()), (Some(1), Some(2)));
     assert!(log[1]["error"].as_str().unwrap().contains("channel"), "{}", log[1]);
     assert_eq!(

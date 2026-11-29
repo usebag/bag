@@ -315,7 +315,7 @@ describe('host install codex --mode mcp --session auto:codex: the session table 
     statusMessage: 'bag: waiting for mail',
   })
   const NOTE =
-    "mcp mode: one Codex session per server, named from Codex's session id at its first tool call; type y at the agent (ac login) for each session's grant. When a turn ends, a Stop hook waits up to 30 s for mail and continues the turn when one arrives; an idle session is not woken. Trust the hook in Codex with /hooks before it runs"
+    "mcp mode: one Codex session per server, named from Codex's session id at its first tool call; type y at the agent (bag login) for each session's grant. When a turn ends, a Stop hook waits up to 30 s for mail and continues the turn when one arrives; an idle session is not woken. Trust the hook in Codex with /hooks before it runs"
   const paths = (w: World): [string, string] => [
     join(w.userHome, '.codex', 'config.toml'),
     join(w.userHome, '.codex', 'hooks.json'),

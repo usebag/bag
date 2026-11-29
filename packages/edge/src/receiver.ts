@@ -18,7 +18,7 @@ import {
 import { AgentError } from './agent/model.ts'
 import { type Audit, type AuditEvent, type AuditValue, reasonOf } from './audit.ts'
 import { advanceInbox, isWaiting, TRANSIENT_CODES } from './inbox.ts'
-import { guardCheck, type RelayGuard } from './net.ts'
+import { pinFor, type RelayGuard, type RelayPin, withPin } from './net.ts'
 import { jitterOf, retryWait } from './outbox.ts'
 import type { Decision, Policy, Ruling } from './policy.ts'
 import {
@@ -364,11 +364,11 @@ export class Receiver {
     const stopped = (): boolean => signal?.aborted === true
     for (;;) {
       if (stopped()) return
-      const checked = guardCheck(this.#o.guard, url)
+      // Judged at each subscription, and connected to the address it checked, its reconnects included.
+      const pin = await pinFor(this.#o.guard, url)
       // Stopped during the guard's look-up, the subscription below would never see its signal abort.
-      if (checked !== undefined) await checked
       if (stopped()) return
-      const failure = await this.#subscribe(url, signal, delivered)
+      const failure = await this.#subscribe(url, pin, signal, delivered)
       if (failure === null || stopped()) return
       const code = failure.code as AcErrorCode
       refusals = REFUSALS.has(code) ? refusals + 1 : 0
@@ -400,13 +400,14 @@ export class Receiver {
    */
   async #subscribe(
     url: string,
+    pin: RelayPin | null,
     signal: AbortSignal | undefined,
     delivered: () => void,
   ): Promise<RelayError | null> {
     const { hops, keys, mailbox, relay } = this.#o
     // Cursor null, never one this edge remembers: after a restore the relay issues rows at or below a remembered cursor,
     // and it frames only rows after the cursor a client resumes from, so those would never come (spec/SPEC.md §9 item 10).
-    const sub = relay.subscribe(url, mailbox, keys.signing, hops, null)
+    const sub = withPin(pin, () => relay.subscribe(url, mailbox, keys.signing, hops, null))
     const stop = (): void => sub.close()
     signal?.addEventListener('abort', stop, { once: true })
     const retrier = this.#retrier(url, sub)

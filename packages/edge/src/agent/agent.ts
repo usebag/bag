@@ -94,7 +94,7 @@ export interface PendingGrant {
   readonly lines: readonly string[]
 }
 
-/** The answer to `ac grant`: the signed first grant, a refusal, or the CLI's `declined`. */
+/** The answer to `bag grant`: the signed first grant, a refusal, or the CLI's `declined`. */
 export type GrantReply =
   | AgentRefusal
   | { readonly ok: false; readonly code: 'declined' }
@@ -143,7 +143,7 @@ interface Window {
 }
 
 const refuse = (code: AgentCode): AgentRefusal => ({ ok: false, code })
-const locked = () => new AgentError('agent-locked', 'no login window is open: run ac login')
+const locked = () => new AgentError('agent-locked', 'no login window is open: run bag login')
 
 export class Agent {
   readonly principal: string
@@ -181,7 +181,7 @@ export class Agent {
   }
 
   /**
-   * `ac login`: opens a window of `seconds`, at most WINDOW_MAX, with the held keys; returns its end. Throws when
+   * `bag login`: opens a window of `seconds`, at most WINDOW_MAX, with the held keys; returns its end. Throws when
    * a window is open, the keys are not the held key's, or `seconds` is not a positive integer; on a device, the hop's
    * codes when it is not live, and the window ends by its `exp`.
    */
@@ -198,7 +198,7 @@ export class Agent {
   }
 
   /**
-   * `ac logout`: drops the keys, the grant-set, the threads and the generations. Returns the sorted subjects of
+   * `bag logout`: drops the keys, the grant-set, the threads and the generations. Returns the sorted subjects of
    * the grants still live, for logout's re-signed address record to revoke. Zeroing the keys is the custody's.
    */
   logout(): readonly string[] {
@@ -388,7 +388,7 @@ export class Agent {
   }
 
   /**
-   * `ac grant`, step one, which the server admits by uid alone: `agent-locked`, `bad-shape` for no caveat, the
+   * `bag grant`, step one, which the server admits by uid alone: `agent-locked`, `bad-shape` for no caveat, the
    * hop shape codes, `exp-not-monotone` past the window or `now` + 8 hours. Returns what to print on the agent's own
    * terminal before reading the answer.
    */
@@ -406,7 +406,7 @@ export class Agent {
   }
 
   /**
-   * `ac grant`, step two: `answer` is the line typed on the agent's terminal. Exactly `y` signs the grant as it
+   * `bag grant`, step two: `answer` is the line typed on the agent's terminal. Exactly `y` signs the grant as it
    * was printed; anything else is `declined`. A pending grant answers once (`bad-shape` after) and only in its own
    * window (`agent-locked` after a logout or the window's end).
    */

@@ -9,7 +9,14 @@ import {
   parseRecord,
   verifyRecord,
 } from '@usebag/core'
-import { createRelayClient, inviteOf, pairingCode, systemClock, systemRng } from '@usebag/edge'
+import {
+  createRelayClient,
+  GUARD_OFF_LINE,
+  inviteOf,
+  pairingCode,
+  systemClock,
+  systemRng,
+} from '@usebag/edge'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import {
   CLI_MAIN,
@@ -251,7 +258,8 @@ describe('e2e scenario 41: the peer pairing ceremony end to end', () => {
     // The ceremony: one command a side, bob's y, and alice typing the digits bob read out.
     const started = Date.now()
     const inviter = terminal([
-      ...['peer', 'invite', '--as', 'alice', '--relay', R1, '--rendezvous', R0],
+      // Bob's relay R2 is another loopback stand-in, which alice's side reads: the flag, as on bob's side.
+      ...['peer', 'invite', '--as', 'alice', '--relay', R1, '--rendezvous', R0, '--allow-private-relays'],
       ...['--name', 'bob', '--dir', home1],
     ])
     const text = (await line(inviter, 'pairing code ')).slice('pairing code '.length)
@@ -413,7 +421,7 @@ describe('e2e scenario 41: the peer pairing ceremony end to end', () => {
         0,
         2,
         `published ${toRelay} tries=1`,
-        [],
+        [GUARD_OFF_LINE],
       ])
       const got = await cli('inbox', '--as', to, '--relay', toRelay, '--once', '--dir', toHome)
       expect([got.code, got.err]).toEqual([0, []])

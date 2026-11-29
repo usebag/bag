@@ -63,6 +63,12 @@ describe('args: strict parsing of positionals, options and their values', () => 
     expect(relayUrl('https://relay.example')).toBe('https://relay.example')
     expect(() => relayUrl('relay.example')).toThrow('is not a URL')
     expect(() => relayUrl('ftp://relay.example')).toThrow('is not an http or https URL')
+    expect(relayUrl('https://example.com/bag/')).toBe('https://example.com/bag')
+    for (const bad of ['https://example.com/bag?x=1', 'https://example.com/#top', 'https://example.com/?']) {
+      expect(() => relayUrl(bad)).toThrow(
+        new UsageError(`${bad}: a relay URL takes no query (?) and no fragment (#)`),
+      )
+    }
   })
 
   it('gives its own errors a code, usage for a UsageError', () => {

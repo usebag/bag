@@ -11,6 +11,7 @@ import {
   type InboxRow,
   KeyEpochStore,
   notePairs,
+  ownRelays,
   type PolicyOptions,
   processStart,
   type RelayClient,
@@ -165,6 +166,8 @@ export interface OpenOptions {
   readonly auth?: readonly Hop[]
   /** Turns the edge's private-address guard off (--allow-private-relays); off by default. */
   readonly allowPrivateRelays?: boolean
+  /** Own relays beside those given and those of the identity's own address record in the home: a group's, from its state. */
+  readonly own?: readonly string[]
   /** The keys and the mailbox when not the identity's own: a member at a group's mailbox (inbox --group). */
   readonly keys?: EdgeKeys
   readonly mailbox?: string
@@ -206,6 +209,11 @@ export function openEdge(io: Io, o: OpenOptions): OpenEdge {
       clock: io.clock,
       rng: io.rng,
       audit: new FsAuditSink(join(dir, 'audit.jsonl')),
+      // Own relays: those given, the group's (o.own), and those the identity's own address record names as the home holds it.
+      ownRelays: ownRelays(o.home, o.name, keys.signing.address, [
+        ...(o.relays ?? [o.relay]),
+        ...(o.own ?? []),
+      ]),
       ...(o.allowPrivateRelays === true ? { allowPrivateRelays: true } : {}),
       ...(o.mailbox === undefined ? {} : { mailbox: o.mailbox }),
       ...(o.accepted === undefined ? {} : { accepted: o.accepted }),

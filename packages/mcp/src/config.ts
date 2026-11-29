@@ -61,9 +61,9 @@ usage: ${MAIN} --as <key name> --relay <url>... [options]
                                 the path of a chain file; run at start, 60 s before the earliest exp and on a
                                 hop-expired refusal; its output is never logged (in place of --auth)
   --mailbox <address>           a session's mailbox: its principal's address, the chain's last issuer. When it is an
-                                agent identity of the home (<home>/agent/<name>.json; ac login), the agent opens what
+                                agent identity of the home (<home>/agent/<name>.json; bag login), the agent opens what
                                 arrives, each thread is registered at the agent before a send on it, the --auth chain
-                                is the one hop ac grant printed and the agent renews it; --allow-delegate is refused
+                                is the one hop bag grant printed and the agent renews it; --allow-delegate is refused
   --session auto|<name>         a session of --principal named for this Claude Code session (auto: from its main
                                 claude process) or <name>, in place of --as, --auth and --mailbox: its key is made at
                                 the first start, its first grant asked of the agent (a y at the agent's terminal;
@@ -74,7 +74,7 @@ usage: ${MAIN} --as <key name> --relay <url>... [options]
   --session auto:codex          as auto, for Codex: named at Codex's first tool call, from its _meta.sessionId, else
                                 threadId (Codex rust-v0.123.0 or later; the id is Codex-authenticated from
                                 rust-v0.156.0); not with --push resource
-  --principal <name>            a session's principal: an agent identity of the home (ac keygen --custody agent)
+  --principal <name>            a session's principal: an agent identity of the home (bag keygen --custody agent)
   --grant-caveat <caveat>       a caveat of a session's grant; repeatable, at least one with --session
   --grant-exp <unix s|+s>       a session's grant's exp (default 8 hours, halved until the window admits it)
   --allow-delegate              list the delegate tool, which grants authority: at least one caveat,
@@ -83,8 +83,8 @@ usage: ${MAIN} --as <key name> --relay <url>... [options]
                                 which has no mailbox); off by default; without --allow-delegate it does nothing
   --keep-alive-records          re-sign and publish this identity's address and accept-from records at half the
                                 address record's ttl (a self-rooted principal only); off by default
-  --allow-private-relays        send to a peer's relay on a loopback, link-local or private address that is not
-                                one of --relay (a LAN of several relays); off by default
+  --allow-private-relays        turns the relay address check off for every relay the server calls, other
+                                people's included; off by default
   --policy <file>               the org's served policy record (signed by the org root)
   --members <file>              the org's members record, 0600 like a key file, never served: its roots, rate,
                                 outbound deny list, breakers and moderation; with it every send goes through the

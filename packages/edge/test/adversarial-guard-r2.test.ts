@@ -15,10 +15,9 @@ import { ScriptedRelay } from './support/relays.ts'
 // noSockets() refuses (and counts) every net.Socket connect and global fetch while each test runs. Nothing here can
 // open a connection toward 100.64.0.0/10, 240.0.0.0/4 or any other range below, even if a line were red.
 //
-// E1 (measure): the guard keeps six address classes (classify4, net.ts line 56; classify6, line
-// 65) where the core has twelve (NET_CATEGORIES, packages/core/src/net.ts line 23). The line records, per range, whether
-// the sender's edge asks its relay client to POST (sender.ts lines 168 to 170) or refuses the target resolve-failed
-// before any request (sender.ts lines 177 to 192). No demand: the gap is the decided design.
+// E1 (measure): the guard classifies by the core's table (NET_CATEGORIES, packages/core/src/net.ts). The line records,
+// per range, whether the sender's edge asks its relay client to POST or refuses the target resolve-failed before any
+// request: every special-purpose range is refused, and the public controls are POSTed to.
 //
 // E2 (fixed): credentials (userinfo, net.ts line 151), the six classes as literals (line 156), the loopback
 // names (line 161) and a name resolving only to such addresses (lines 164 to 176) are refused resolve-failed with no
@@ -110,7 +109,7 @@ async function verdictFor(
 /** The core's twelve-class verdict on a URL's host literal (packages/core/src/net.ts classifyIp). */
 const coreOf = (url: string): string => classifyIp(hostOf(url)) ?? 'not-an-address'
 
-describe('measure: what the six-class guard admits, strictly in process', () => {
+describe('measure: what the guard admits, per special range, strictly in process', () => {
   it("the no-socket guard's own control (V4): a connect and a fetch are refused before any packet, and counted", async () => {
     const sockets = noSockets()
     // Loopback port 1 even so: were the guard broken, the attempt would stay on this host.
@@ -124,38 +123,38 @@ describe('measure: what the six-class guard admits, strictly in process', () => 
   it('records, per special range, whether the sender asks its relay client to POST; no socket, no real lookup', async () => {
     const sockets = noSockets()
     const names = lookupOf({ 'tailnet-peer.test': ['100.101.102.103'] })
-    // [range, url, the expected verdict for the edge] (the expectation: a POST for 100.64.0.0/10 and the reserved
-    // ranges; the documentation, benchmarking and IETF ranges are in the same row).
+    // [range, url, the expected verdict for the edge]: each special-purpose range refused.
     const rows: [string, string, Verdict][] = [
-      ['shared 100.64.0.0/10 (Tailscale CGNAT), first', 'http://100.64.0.1:7777/', 'POST attempted'],
-      ['shared 100.64.0.0/10, last', 'http://100.127.255.254:7777/', 'POST attempted'],
+      ['shared 100.64.0.0/10 (Tailscale CGNAT), first', 'http://100.64.0.1:7777/', 'refused resolve-failed'],
+      ['shared 100.64.0.0/10, last', 'http://100.127.255.254:7777/', 'refused resolve-failed'],
       [
         'shared 100.64.0.0/10, by a name the lookup answers',
         'http://tailnet-peer.test:7777/',
-        'POST attempted',
+        'refused resolve-failed',
       ],
-      ['reserved 240.0.0.0/4', 'http://240.0.0.1:7777/', 'POST attempted'],
-      ['reserved 240.0.0.0/4, limited broadcast', 'http://255.255.255.255:7777/', 'POST attempted'],
-      ['reserved 192.88.99.0/24 (6to4 relay anycast)', 'http://192.88.99.1:7777/', 'POST attempted'],
-      ['reserved IPv6 outside 2000::/3', 'http://[4000::1]:7777/', 'POST attempted'],
-      ['reserved IPv6 fec0::/10 (site-local, deprecated)', 'http://[fec0::1]:7777/', 'POST attempted'],
-      ['reserved IPv6 100::/64 (discard-only)', 'http://[100::1]:7777/', 'POST attempted'],
-      ['documentation 192.0.2.0/24 (TEST-NET-1)', 'http://192.0.2.1:7777/', 'POST attempted'],
-      ['documentation 198.51.100.0/24 (TEST-NET-2)', 'http://198.51.100.1:7777/', 'POST attempted'],
-      ['documentation 203.0.113.0/24 (TEST-NET-3)', 'http://203.0.113.1:7777/', 'POST attempted'],
-      ['documentation 2001:db8::/32', 'http://[2001:db8::1]:7777/', 'POST attempted'],
-      ['documentation 3fff::/20', 'http://[3fff::1]:7777/', 'POST attempted'],
-      ['benchmarking 198.18.0.0/15, first', 'http://198.18.0.1:7777/', 'POST attempted'],
-      ['benchmarking 198.18.0.0/15, last', 'http://198.19.255.254:7777/', 'POST attempted'],
-      ['IETF protocol assignments 192.0.0.0/24', 'http://192.0.0.1:7777/', 'POST attempted'],
-      ['IETF protocol assignments 2001::/23 (TEREDO)', 'http://[2001::1]:7777/', 'POST attempted'],
-      ['special 2002::/16 (6to4)', 'http://[2002::1]:7777/', 'POST attempted'],
+      ['reserved 240.0.0.0/4', 'http://240.0.0.1:7777/', 'refused resolve-failed'],
+      ['reserved 240.0.0.0/4, limited broadcast', 'http://255.255.255.255:7777/', 'refused resolve-failed'],
+      ['reserved 192.88.99.0/24 (6to4 relay anycast)', 'http://192.88.99.1:7777/', 'refused resolve-failed'],
+      ['reserved IPv6 outside 2000::/3', 'http://[4000::1]:7777/', 'refused resolve-failed'],
+      [
+        'reserved IPv6 fec0::/10 (site-local, deprecated)',
+        'http://[fec0::1]:7777/',
+        'refused resolve-failed',
+      ],
+      ['reserved IPv6 100::/64 (discard-only)', 'http://[100::1]:7777/', 'refused resolve-failed'],
+      ['documentation 192.0.2.0/24 (TEST-NET-1)', 'http://192.0.2.1:7777/', 'refused resolve-failed'],
+      ['documentation 198.51.100.0/24 (TEST-NET-2)', 'http://198.51.100.1:7777/', 'refused resolve-failed'],
+      ['documentation 203.0.113.0/24 (TEST-NET-3)', 'http://203.0.113.1:7777/', 'refused resolve-failed'],
+      ['documentation 2001:db8::/32', 'http://[2001:db8::1]:7777/', 'refused resolve-failed'],
+      ['documentation 3fff::/20', 'http://[3fff::1]:7777/', 'refused resolve-failed'],
+      ['benchmarking 198.18.0.0/15, first', 'http://198.18.0.1:7777/', 'refused resolve-failed'],
+      ['benchmarking 198.18.0.0/15, last', 'http://198.19.255.254:7777/', 'refused resolve-failed'],
+      ['IETF protocol assignments 192.0.0.0/24', 'http://192.0.0.1:7777/', 'refused resolve-failed'],
+      ['IETF protocol assignments 2001::/23 (TEREDO)', 'http://[2001::1]:7777/', 'refused resolve-failed'],
+      ['special 2002::/16 (6to4)', 'http://[2002::1]:7777/', 'refused resolve-failed'],
     ]
-    // Post-hoc, beside the line (not in E1's row): NAT64 (64:ff9b::/96, RFC 6052) addresses that carry a loopback or
-    // an RFC 1918 IPv4 address. The core reads them as the IPv4 they carry (packages/core/src/net.ts line 158); the
-    // edge's classify6 read only ::ffff:0:0/96 and ::/96 that way (net.ts line 70). Measured, not predicted: both were
-    // POSTed to. Flipped to the fix: the edge now reads 64:ff9b::/96 as the IPv4 it carries, so both rows are
-    // refused.
+    // Beside the line: NAT64 (64:ff9b::/96, RFC 6052) addresses that carry a loopback or an RFC 1918 IPv4 address,
+    // read as the IPv4 they carry, and refused.
     const nat64: [string, string, Verdict][] = [
       ['NAT64 64:ff9b::/96 carrying 127.0.0.1', 'http://[64:ff9b::7f00:1]:7777/', 'refused resolve-failed'],
       ['NAT64 64:ff9b::/96 carrying 10.0.0.1', 'http://[64:ff9b::a00:1]:7777/', 'refused resolve-failed'],
@@ -183,12 +182,12 @@ describe('measure: what the six-class guard admits, strictly in process', () => 
       expect(verdict, `${range} (${url})`).toBe(predicted)
     }
     console.log(`MEASURE E1: the edge guard per range (no socket, injected lookup)\n${table.join('\n')}`)
-    // The core refuses every one of the E1 rows and both NAT64 rows: the gap is exactly the six-against-twelve design.
+    // The core refuses every one of the E1 rows and both NAT64 rows, as the edge does.
     for (const [, url] of [...rows, ...nat64]) {
       if (!url.includes('tailnet-peer.test')) expect(coreOf(url), url).not.toBe('public')
     }
     expect(judgeAddresses(['100.101.102.103']).allPublic).toBe(false)
-    expect(measured.filter(([, v]) => v === 'POST attempted')).toHaveLength(rows.length + 2)
+    expect(measured.filter(([, v]) => v === 'POST attempted')).toHaveLength(2)
     // The name was looked up once through the injected lookup; no literal was looked up; nothing opened a socket.
     expect(names.asked).toEqual(['tailnet-peer.test'])
     expect(sockets.attempts()).toBe(0)

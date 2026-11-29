@@ -1,4 +1,5 @@
 import { concatBytes, isAcErrorCode, MAX_ENVELOPE_BYTES, type RecordKind } from '@usebag/core'
+import { currentPin } from '../net.ts'
 import {
   type FetchedBytes,
   type FetchProof,
@@ -10,6 +11,7 @@ import {
   STOP_ABORT,
 } from '../ports.ts'
 import { countRelayCall, countRelayError } from '../telemetry.ts'
+import { namedFetch, pinnedFetch } from './pinned.ts'
 import { RelayTurns } from './relay-turns.ts'
 import { createWsSubscriber, jsonObject, type WsSubscriberOptions } from './ws-relay.ts'
 
@@ -49,7 +51,10 @@ function receivedAtOf(res: Response): number | null {
 }
 
 export interface HttpRelayOptions {
-  /** A fetch to use in place of the global one. */
+  /**
+   * A fetch to use in place of the global one, for calls that go by name only: it is never pinned, so a guarded call
+   * (one the guard judged, net.ts `guarded`) through a client with it is refused.
+   */
   readonly fetch?: typeof fetch
   /** Per request, its wait for a turn included, in milliseconds: one fixed time (default: timeoutFor its size). */
   readonly timeoutMs?: number
@@ -89,12 +94,53 @@ type Call = <T>(
   init: RequestInit,
   read: (res: Response) => Promise<T>,
   size?: number,
+  /** A publish: sent once more on a reset of a reused connection, and `retried` set then (a GET is sent once more too). */
+  again?: { retried: boolean },
 ) => Promise<T>
 
-const noAnswer = (url: string, e: unknown, stop?: AbortSignal): RelayError =>
-  Object.assign(new RelayError(null, 0, null, `${url}: ${e instanceof Error ? e.message : String(e)}`), {
+/** The codes of the fetch client's own failures, as the system's names for them. */
+const CLIENT_CODES: Readonly<Record<string, string>> = {
+  UND_ERR_SOCKET: 'ECONNRESET',
+  UND_ERR_CONNECT_TIMEOUT: 'ETIMEDOUT',
+  UND_ERR_HEADERS_TIMEOUT: 'ETIMEDOUT',
+  UND_ERR_BODY_TIMEOUT: 'ETIMEDOUT',
+}
+
+/** The connection's code in a failure or its causes (ECONNREFUSED and the like); ETIMEDOUT for a timeout; else null. */
+export function transportCode(e: unknown): string | null {
+  const seen = new Set<unknown>()
+  for (let x = e; typeof x === 'object' && x !== null && !seen.has(x); x = (x as { cause?: unknown }).cause) {
+    seen.add(x)
+    const code = (x as { code?: unknown }).code
+    if (typeof code === 'string' && /^E[A-Z0-9_]+$/.test(code)) return code
+    if (typeof code === 'string' && CLIENT_CODES[code] !== undefined) return CLIENT_CODES[code] as string
+    if ((x as { name?: unknown }).name === 'TimeoutError') return 'ETIMEDOUT'
+  }
+  return null
+}
+
+const noAnswer = (url: string, e: unknown, stop?: AbortSignal): RelayError => {
+  const transport = stop?.aborted === true ? null : transportCode(e)
+  const message = e instanceof Error ? e.message : String(e)
+  const detail = transport === null || message.includes(transport) ? message : `${message} (${transport})`
+  return Object.assign(new RelayError(null, 0, null, `${url}: ${detail}`), {
     stopped: stop?.aborted === true ? STOP_ABORT : null,
+    transport,
   })
+}
+
+/** The refusal of a guarded call through a client whose fetch or socket was injected (HttpRelayOptions.fetch). */
+export const unpinnable = (url: string): RelayError =>
+  new RelayError(
+    null,
+    0,
+    null,
+    `${url}: this relay client's own fetch or socket cannot connect to the address bag checked`,
+  )
+
+/** A reset of a connection kept from an earlier call, before any byte of an answer (adapters/pinned.ts marks it). */
+const resetOfReused = (e: unknown): boolean =>
+  (e as { reused?: unknown } | null)?.reused === true && transportCode(e) === 'ECONNRESET'
 
 /**
  * One request with the options' fetch and timeout (by default timeoutFor `size`, the bytes it moves), following no
@@ -104,7 +150,13 @@ const noAnswer = (url: string, e: unknown, stop?: AbortSignal): RelayError =>
  */
 function caller(options: HttpRelayOptions): Call {
   const turns = options.turns ?? new RelayTurns()
-  return async (url, init, read, size = 0) => {
+  return async (url, init, read, size = 0, again) => {
+    // A guarded call (net.ts, guarded) connects to the address the guard checked; any other goes by name.
+    const pin = currentPin()
+    // An injected fetch cannot connect to a checked address: a guarded call through one is refused, never sent by name.
+    if (pin !== undefined && options.fetch !== undefined) throw unpinnable(url)
+    // By name through bag's own connector, so that a reused connection is known (the one publish retry, below).
+    const go = options.fetch ?? (pin === undefined ? namedFetch : pinnedFetch(pin))
     const timeout = AbortSignal.timeout(options.timeoutMs ?? timeoutFor(size))
     const signal = options.signal === undefined ? timeout : AbortSignal.any([timeout, options.signal])
     const leave = await turns.wait(url, signal).catch((e: unknown) => {
@@ -113,8 +165,18 @@ function caller(options: HttpRelayOptions): Call {
     countRelayCall(url)
     try {
       let res: Response
+      const send = () => go(url, { ...init, redirect: 'manual', signal })
       try {
-        res = await (options.fetch ?? fetch)(url, { ...init, redirect: 'manual', signal })
+        res = await send().catch((e: unknown) => {
+          // One more try, on a connection kept alive that the relay closed before answering, of a call safe to send
+          // again: a publish (the relay drops an envelope it holds, and a record it holds answers stale-record) or a
+          // read, a GET (fetch by id, a record fetch, a rendezvous claim, the health probe). Never pair/open, which
+          // opens a nameplate. Under a pin it goes to the same checked addresses, on a new connection.
+          const reads = (init.method ?? 'GET') === 'GET'
+          if ((again === undefined && !reads) || !resetOfReused(e)) throw e
+          if (again !== undefined) again.retried = true
+          return send()
+        })
       } catch (e) {
         throw noAnswer(url, e, options.signal)
       }
@@ -161,7 +223,16 @@ export function createHttpRelay(options: HttpRelayOptions = {}): Omit<RelayClien
   return {
     async publish(url: string, bytes: Uint8Array): Promise<PublishResult> {
       const init = { method: 'POST', headers: { 'content-type': 'application/json' }, body: bytes }
-      const r = jsonObject(await call(`${base(url)}/v0/publish`, init, body, bytes.length))
+      const again = { retried: false }
+      const answer = await call(`${base(url)}/v0/publish`, init, body, bytes.length, again).catch(
+        (e: unknown) => {
+          // A record the first try stored answers stale-record to the second: it is held.
+          if (again.retried && e instanceof RelayError && e.code === 'stale-record') return null
+          throw e
+        },
+      )
+      if (answer === null) return { id: '', duplicate: true, delivered: 0 }
+      const r = jsonObject(answer)
       // A record (a body with a top-level `kind`, as the relay dispatches it) has no id and fills no mailbox; the
       // relay answers {ok, kind, signer, iat, valid_until} (spec/SPEC.md §8.2, Appendix B 65), returned as
       // `record`; an older relay answers {"ok": true} alone, read as a result with no `record`. Correction

@@ -114,7 +114,7 @@ export class AgentClient {
   }
 
   /**
-   * `ac grant`: `onCode` gets the code the agent's prompt shows, to match it with the one the user sees. `note`, 1 to
+   * `bag grant`: `onCode` gets the code the agent's prompt shows, to match it with the one the user sees. `note`, 1 to
    * NOTE_MAX characters, is printed above the hop as the requester's; an older agent ignores it.
    */
   grant(
@@ -146,13 +146,13 @@ export class AgentClient {
     )
   }
 
-  /** `group-key`: a received envelope's text, or a body a past reply gave, replayed at `ac login`. */
+  /** `group-key`: a received envelope's text, or a body a past reply gave, replayed at `bag login`. */
   groupKey(input: GroupKeyIn): Promise<GroupKeyReply> {
     const arg = 'envelope' in input ? input.envelope : { body: input.body }
     return this.#call<GroupKeyReply>(JSON.stringify({ op: 'group-key', args: [arg] }))
   }
 
-  /** `ac logout`, uid-only: the record to publish or a RevokeError's subjects; the agent then closes. */
+  /** `bag logout`, uid-only: the record to publish or a RevokeError's subjects; the agent then closes. */
   logout(): Promise<LogoutReply> {
     return this.#call<LogoutReply>('{"op":"logout"}')
   }

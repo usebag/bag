@@ -3,8 +3,8 @@ import type { Io } from '../io.ts'
 import { confirmed, type HeldSend, heldLine, needTty } from '../policy.ts'
 import { openSender, reportSent } from './send.ts'
 
-const [S, B] = [{ type: 'string' }, { type: 'boolean' }] as const
-const OPTIONS = { as: S, relay: S, members: S, policy: S, auth: S, dir: S, 'allow-private-relays': B }
+const [S, B, M] = [{ type: 'string' }, { type: 'boolean' }, { type: 'string', multiple: true }] as const
+const OPTIONS = { as: S, relay: M, members: S, policy: S, auth: S, dir: S, 'allow-private-relays': B }
 
 /**
  * held list|release <id>|drop <id> --as <name> --relay <url> [--members <file>] [--policy <file>] [--auth <chain.json>]

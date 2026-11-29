@@ -17,7 +17,7 @@ command file and names the difference ("Where the usage text is behind its comma
 - **Arguments are parsed strictly** (`src/args.ts`, on `node:util`'s `parseArgs`): an unknown option, a missing value,
   a required option left out, or a positional too many or too few is `usage`, and a `usage` error adds the line
   `run "node <this CLI's main.ts, as it was run> help" for the commands`. A relay URL is `http` or `https` (a trailing slash is
-  dropped). `--ttl`, `--max-bytes` and `--every` are decimal integers from 1.
+  dropped), with no query and no fragment. `--ttl`, `--max-bytes` and `--every` are decimal integers from 1.
 - **No command prints key material**: `keygen`, `address` and `keys list` print addresses, which are public by design
   (`src/cli.ts`).
 - **Node 24's SQLite warning is dropped**: `src/main.ts` installs `dropSqliteWarning` (`src/warnings.ts`), which takes
@@ -80,7 +80,7 @@ group store's layout is the edge's `GroupKeyStore` (`packages/edge/src/custody/g
   `custody-unsupported` (an agent identity), `not-individual` (the org of an onboarded agent: a `<home>/*.chain.json`
   rooted at it, under any name), `group-admin` (the home keeps admin state for the group), `no-forward-secrecy` (no
   epoch held), `before-horizon` (epoch 1 still held, with the instant after which a rotation deletes it) and
-  `window-open` (an `ac login` window holds it). The key is then read back: `prune-unverified` when the keychain still
+  `window-open` (a `bag login` window holds it). The key is then read back: `prune-unverified` when the keychain still
   gives the old one (an update matches only within the pointer's keychain). Publishes nothing; one audit line; a second
   run replaces the seed again. A running `inbox` or MCP process keeps the old key in memory until it restarts
   (`src/commands/keys.ts`).
@@ -115,10 +115,12 @@ group store's layout is the edge's `GroupKeyStore` (`packages/edge/src/custody/g
   here, signed <instant>`; a home that never published is
   `not-found`, and one that did and has lost its copy is `no-held-record`; a record that names `rotated_from` is refused `rotation`
   (`src/commands/record.ts`).
-- **`publish <relay-url> <record-file>`**: an address record that revokes also goes to every relay it lists, and each
-  that did not take it is named (`failed`, `incomplete revocation`), exit 3 (spec/SPEC.md §8.7). It checks the file is a
-  record and publishes it; prints
-  `ok <kind> <signer>` (`src/commands/relay.ts`).
+- **`publish <relay-url> <record-file> [--allow-private-relays] [--dir <home>]`**: an address record that revokes also
+  goes to every relay it lists, and each that did not take it is named (`failed`, `incomplete revocation`), exit 3
+  (spec/SPEC.md section 8.7). A listed relay on a private, loopback or special-purpose address that is not `<relay-url>` is
+  refused `resolve-failed` by the edge's guard, as `send` judges a recipient's relays ("The private-relay guard",
+  below); it is named as one that did not take the record, and the others are still offered it. It checks the file is a record
+  and publishes it; prints `ok <kind> <signer>` (`src/commands/relay.ts`).
 
 ### Delegation
 
@@ -165,9 +167,9 @@ group store's layout is the edge's `GroupKeyStore` (`packages/edge/src/custody/g
     2026-10-29) the agent's address record has a null sealing key, and senders seal to
     its key record: a short-lived X25519 sealing key, its epoch's, living a day (`exp` = `iat` + 86,400), whose
     private key is kept in `<home>/key-records` (the edge's `KeyRecordAdmin`, through `rotateEpoch` in
-    `src/epochs.ts`, as `ac login`, `record keep` and `ac keys rotate` publish one). The key record goes out before
+    `src/epochs.ts`, as `bag login`, `record keep` and `bag keys rotate` publish one). The key record goes out before
     the address record. A new epoch is published when none is held or the newest is 11 hours old or more (the 12
-    hours of `ac login` and `record keep`, less an hour, so a cron run every 12 hours that comes back seconds early
+    hours of `bag login` and `record keep`, less an hour, so a cron run every 12 hours that comes back seconds early
     still rotates) or the newest was never published (a refused publish: the same key is published again, re-dated,
     and none minted); otherwise the newest epoch's key record is published again. Mail sealed to an older epoch still
     opens: `inbox` tries every epoch the home holds, newest first, until its horizon (`exp` + 604,800 + 300 s), and
@@ -182,7 +184,7 @@ group store's layout is the edge's `GroupKeyStore` (`packages/edge/src/custody/g
     Before anything is written, `<home>/trust.json` is read (one that does not read is
     `trust-invalid`). Before the tree is written, the agent's newest address record and newest accept-from record at
     its relays are read and checked by the core, as `record keep` reads them, and the address record's rotation key
-    and revoked list are kept in the new one (a `--revoke` added by hand, and `ac logout`'s revocations); one that
+    and revoked list are kept in the new one (a `--revoke` added by hand, and `bag logout`'s revocations); one that
     names `rotated_from` is refused (`rotation`). No address record (a first run, or one lapsed and swept: a relay
     sweeps an address record at `iat + ttl`, never an accept-from) gives one with no rotation key or revoked list,
     but those of `<home>/records/<name>.address.json` when the core verifies it, it is the agent's and it names no
@@ -212,8 +214,8 @@ group store's layout is the edge's `GroupKeyStore` (`packages/edge/src/custody/g
   - `trust <address>` for each `--accept` address, then `trust domain:<host>` for each `--accept domain:<host>`,
     added to `<home>/trust.json` (an entry it has stays, so a run again adds nothing). A domain root is stored in
     SPEC.md §7.2's grammar, with no port; `inbox` and the MCP server trust it as `--trust-root <host>`, so the inbox
-    line below needs no `--trust-root`. Only the typed `--accept` roots are written, with no further y (the SPEC
-    owner's decision of 2026-10-28): the file holds the typed `--accept` roots and the peers paired with a y, never
+    line below needs no `--trust-root`. Only the typed `--accept` roots are written, with no further y: the file
+    holds the typed `--accept` roots and the peers paired with a y, never
     a root from an incoming message, a resolved record or a default, so a held root onboard keeps in the
     accept-from (a `kept` line) is never written here. `*` is not stored. A `--trust-root <host>:<port>` is another anchor than the stored
     `domain:<host>`: `inbox` accepts it, but resolves `https://<host>:<port>` with no TXT lookup and pins it apart,
@@ -261,7 +263,7 @@ group store's layout is the edge's `GroupKeyStore` (`packages/edge/src/custody/g
   named on stderr with the others, as `status` does: `bag: using <domain>, the most recently connected; also signed
   in to <other> (--org)`. The directory's copy is kept per organisation, in
   `<home>/orgs/<domain>/enterprise/directory.json`, so one organisation's list never answers for another's.
-- **`send --as <name> --to <name|address|handle>... --relay <url> --body <json|@-|@file> [--type <type>] [--auth <chain.json>]
+- **`send --as <name> --to <name|address|handle>... --relay <url>... --body <json|@-|@file> [--type <type>] [--auth <chain.json>]
   [--thread <id> [--prev <id>...]] [--policy <file>] [--members <file>] [--allow-private-relays] [--dir <home>]`**: one
   envelope (of `--type`, default `chat.v1`) to every recipient (`--body @-` reads the JSON from stdin, whole; `--body
   @<path>` from a regular file, never through a symbolic link; each at most 196,608 bytes, the envelope cap, else `body-too-large`), signed by `<name>` as its own root, or with `--auth` as a session under the chain
@@ -292,7 +294,7 @@ group store's layout is the edge's `GroupKeyStore` (`packages/edge/src/custody/g
   holds that address's generations but not its admin state (a member, not the group itself), the envelope goes under
   the member's membership hop instead of as its own root; `--auth` takes precedence. The group itself (`send --as
   <group>`) signs as its own root (`openSender` in `src/commands/send.ts`).
-- **`resend --as <name> --relay <url> [--id <id>] [--members <file>] [--policy <file>] [--auth <chain.json>]
+- **`resend --as <name> --relay <url>... [--id <id>] [--members <file>] [--policy <file>] [--auth <chain.json>]
   [--allow-private-relays] [--dir <home>]`**: one flush of the identity's outbox, the flush a started edge runs. `send`
   makes one attempt and exits, so what it leaves waits for this, or for an MCP server on the same home. It publishes the
   exact bytes of every due target through the edge's retry and failover (`src/commands/resend.ts`), with no sending
@@ -305,7 +307,7 @@ group store's layout is the edge's `GroupKeyStore` (`packages/edge/src/custody/g
   not named by `--id` is not listed. It fails, once all are printed, with the reason of the first that no relay took;
   one that some relay took is a warning line, as `send` prints it.
   Beside an edge of the same identity it is `busy`, as `send` is: that edge flushes by itself.
-- **`held list | held release <id> | held drop <id>`, each with `--as <name> --relay <url> [--members <file>]
+- **`held list | held release <id> | held drop <id>`, each with `--as <name> --relay <url>... [--members <file>]
   [--policy <file>] [--auth <chain.json>] [--allow-private-relays] [--dir <home>]`**: the sends the outbound gate
   holds. `list` prints `<id> <rule> <type> <to,...>`, never a body (a `type` that is not a short token shows as
   `(not shown)`). `release` and `drop` need a terminal (`no-tty`
@@ -363,8 +365,8 @@ group store's layout is the edge's `GroupKeyStore` (`packages/edge/src/custody/g
     `declined` (`row <seq> stays quarantined`). They then print `<seq> <state> <reason>` (`-` for no reason) and, for a
     row that has content, its `accept` line. A release checks the row again with its held rule waived, so pass the
     `--trust-root` and `--members` of the receiving inbox; a drop rejects it `policy-refused`.
-  - `--allow-private-relays` turns the edge's guard off, as for `send`; without `--group` the receive path calls only
-    `--relay`, which the guard always allows (`src/commands/inbox.ts`).
+  - `--allow-private-relays` turns the edge's guard off for every relay, as for `send` ("The private-relay guard");
+    without `--group` the receive path calls only `--relay`, which is the identity's own (`src/commands/inbox.ts`).
   - **`--group <group>`** (a name of the book or an address; one per run) reads a group as a member, in two passes.
     First the identity's own mailbox once (as `--once` would), with the group added to the trusted roots and the
     group caveat profile honored: each `group-key.v1` message is kept in `<home>/groups/<name>/` and printed as
@@ -872,8 +874,7 @@ copy, which a rotation can race and revert; run `group keep` for a group, never 
   from it with `npx --yes --package=`, else prints STOP and runs nothing; with no such file and a settings file
   (`<name>.env`), `c telemetry preview` and how `c` comes to exist (a shell function: `. "$HOME/.bag/install/<name>.env"`
   first); otherwise, two files of one version included, the telemetry preview line of bag.dev/install's step 7.
-  Never the registry by name. From source it names `node <this main.ts> telemetry preview`; never `ac telemetry on`, which
-  a guide install does not have (the spec owner's decision).
+  Never the registry by name. From source it names `node <this main.ts> telemetry preview`.
 
 ### Enterprise: connect through your agent
 
@@ -883,7 +884,7 @@ is decided by the organisation's instance on the server, not by the client. The 
 `sign-in.ts` (sign-in and sign-out), `status.ts` (with no `--as`), `mcp.ts` and `refresher.ts`.
 
 A person gives their agent the prompt the console shows beside a minted connect code. The console fills in the exact
-version it pins (the current cut, `@usebag/bag@0.4.8`), never `@latest`:
+version it pins (the current cut, `@usebag/bag@0.4.9`), never `@latest`:
 
     1. Register once: claude mcp add bag -- npx -y @usebag/bag@<version> mcp (or run directly: BAG_ORG_CODE=<code> npx -y @usebag/bag@<version> connect)
     2. Paste the code into the chat and ask the agent to connect with the bag tool `connect`.
@@ -1049,7 +1050,7 @@ did not answer, or `http-<status>`; a system errno such as `ENOENT` or `EEXIST`;
   `trust-invalid` (the trust file), `accept-held` and `too-many-roots` (`onboard`), `accept-all` and `not-trusted`
   (`unpair`), `bad-audit` (`status`),
   `no-held-record` (a swept identity that published from this home and has no readable copy of its address record:
-  `record keep`, `keys rotate`, `onboard`, `ac login`),
+  `record keep`, `keys rotate`, `onboard`, `bag login`),
   `host-file-invalid` (`host install`: a host file that is
   not a JSON object, a key under it, such as `mcpServers` or `hooks`, that is not an object, or a `hooks.<event>` that
   is not a list), `exists` (`host install`: a `bag` entry in `.mcp.json`, or a `[mcp_servers.bag]`
@@ -1067,19 +1068,31 @@ did not answer, or `http-<status>`; a system errno such as `ENOENT` or `EEXIST`;
 
 ## The private-relay guard
 
-The edge refuses a relay URL on a private, loopback or link-local address that is not the edge's own
-(`packages/edge/README.md`, "Guard"). In the CLI:
+The edge checks a relay's address before it calls it, connects only to the address it checked, and refuses a relay on
+a private, loopback, link-local or special-purpose address that is not one of the identity's own relays
+(`packages/edge/README.md`, "Guard"). Its own relays are those the person gives (`--relay`, `--rendezvous`, a group's
+relays in the home) and those its own address record lists as the home holds it (`ownRelays`), matched by the whole
+relay address, its path included. In the CLI:
 
-- **`send` and `held`**: a recipient relay on such an address other than `--relay` is refused `resolve-failed` unless
-  `--allow-private-relays` is given (`src/commands/send.ts`; `held` opens the same sender).
-- **`lookup`**: a private relay that is not a `--relay` prints `refused` unless the flag is given
-  (`src/commands/lookup.ts`).
-- **`inbox`**: takes the flag; without `--group` its receive path calls only `--relay`, which the guard always
-  allows; with `--group` it also reads the group's mailbox at the relay the group's record names.
-- **`group`**: every verb takes the flag.
-- **`record keep`, `publish`, `health` and `peer`** take no such flag.
-
-Leave it off unless several relays share a LAN or a tailnet.
+- **`send`, `resend` and `held`**: a recipient relay on such an address that is not one of the identity's own is
+  refused `resolve-failed` (`src/commands/send.ts`; `held` and `resend` open the same sender). `--relay` may be given
+  more than once: the edge sends through the first, and every relay given is one of the identity's own for that run.
+- **Several `--relay`** on `send`, `resend`, `held`, `inbox`, `lookup`, `pair` and `peer` (`relayList`, `src/args.ts`):
+  at most 64; two spellings of one relay, as the guard compares them, count once; each is own for the run only and
+  written nowhere (no record, no file of the home). A record served by an own relay is verified as from any relay.
+- **`lookup`**: such a relay prints `refused` (`src/commands/lookup.ts`).
+- **`inbox`**: with `--group` it also reads the group's mailbox at the relay the group's record names.
+- **`group`**: every verb takes the flag; the group's relays are its own.
+- **`publish`**: a relay that a revoking record lists is refused as a relay that did not take it; `<relay-url>` is
+  the person's own.
+- **`pair`, `peer invite` and `peer accept`**: the peer's relays are checked; `--relay` and `--rendezvous` are own.
+- **`--allow-private-relays`**, on `send`, `resend`, `held`, `inbox`, `lookup`, `group`, `onboard`, `publish`, `pair`
+  and `peer`: turns the check off for every relay the run calls, the relays other people's records name included, and
+  the run writes one line to stderr, once (`GUARD_OFF_LINE`, never on stdout): `bag: --allow-private-relays: the relay
+  address check is off for every relay this run calls, other people's included`. Use it only on a closed network where
+  every peer is trusted (`src/args.ts`, `privateRelays`).
+- **A relay URL the person gives** takes no query (`?`) and no fragment (`#`): `usage` (`relayUrl`, `src/args.ts`); a
+  path prefix such as `https://example.com/bag` is kept.
 
 ## The scripts that call it
 
@@ -1089,18 +1102,9 @@ Leave it off unless several relays share a LAN or a tailnet.
   deploy/well-known/public/<label>/.well-known/bag/address.json`, adding `--rotated-from`, `--rotation-key` and
   each `--revoke` it was given. It calls the CLI as `node --disable-warning=ExperimentalWarning
   packages/cli/src/main.ts`.
-- **`deploy/resign-org-records.sh [--home <dir>] [--log-dir <dir>] [--keychain-service <name>]
-  [--allow-shared-checkout] [--dry-run]`**: re-signs both org records and every handle record beside them and deploys
-  the well-known Worker. It runs `address org-<org>` as a guard (the key must exist and match the served record) and
-  again after signing, and calls the two scripts here. The Cloudflare token: a `CLOUDFLARE_API_TOKEN` already in the
-  environment wins; when it is unset or empty, the script reads it from the login Keychain item of service
-  `bag-cloudflare-resign` (or `--keychain-service <name>`) and account the current user, with
-  `security find-generic-password -w`, into that variable. It never traces or prints the value, drops `security`'s
-  stderr, logs only the source (`guard token-source keychain` or `guard token-source environment`) or
-  `fail guard CLOUDFLARE_API_TOKEN keychain read failed (exit <n>)`, and still refuses the `REPLACE_WITH_`
-  placeholder. `CLOUDFLARE_ACCOUNT_ID` comes from the environment; the LaunchAgent plist
-  (`deploy/launchd/com.bag.resign-org-records.plist`) sets it and carries no token key (the script's header,
-  lines 7 to 25).
+- **`deploy/resign-org-records.sh`**: the source repository's own job that re-signs its two org records and their
+  handle records and deploys their well-known Worker, run by a LaunchAgent plist; the public repository carries
+  neither.
 - **`deploy/make-handle-record.sh <label> <local> <address> [--ttl <seconds>] [--key <name>]`** does not run the CLI:
   it reads the org key through the edge's `HomeCustody`, as the CLI reads it, and signs with the core's
   `signHandleRecord`.

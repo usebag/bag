@@ -120,6 +120,11 @@ import {
 import { DAY, HOUR, opener, P, type Party, recipient, SIXTEEN, T0 } from '../test/support/fixtures.ts'
 import { type RfcCase, rebuildRfcCase } from '../test/support/rfc9180.ts'
 import { recordingRng, replayRng, xorshiftRng } from '../test/support/rng.ts'
+import {
+  CLASSIFIED as NET_CLASSIFIED,
+  REGISTRY as NET_REGISTRY,
+  UNPARSED as NET_UNPARSED,
+} from './net-cases.ts'
 
 const VECTORS_DIR = fileURLToPath(new URL('../../../spec/vectors/', import.meta.url))
 const SUBSET = 'hpke-rfc9180-subset.json'
@@ -132,6 +137,7 @@ const FILES = [
   'records.json',
   SUBSET,
   'discovery.json',
+  'net.json',
 ] as const
 type FileName = (typeof FILES)[number]
 
@@ -2938,6 +2944,27 @@ function discoveryFile(): J {
   }
 }
 
+// ---- net.json: the address classes (spec/SPEC.md section 8.8 item 2), cases kept by hand in net-cases.ts ----------
+
+function netFile(): J {
+  // Only the header fields true of this file: it holds no key, seed or nonce, so no suite and no test_data.
+  const { description, generated_by, notes } = header(
+    'The address classes of the private-address guard (spec/SPEC.md section 8.8 item 2, section 9 item 11), read by both cores: classified, an address and its class; unparsed, text that is no address; registry, every block of the IANA IPv4 and IPv6 Special-Purpose Address Registries (Last Updated 2025-10-09) with addresses inside it, none public, and public addresses beside it.',
+    [
+      'Kept by hand in packages/core/scripts/net-cases.ts and written as it is: no case comes from the classifier, which packages/core/test/net.test.ts and crates/ac-core/src/net/tests.rs test against them.',
+      'A block that carries an IPv4 address (::ffff:0:0/96 and 64:ff9b::/96) lists in public the public IPv4 addresses it carries.',
+    ],
+  )
+  return {
+    description,
+    generated_by,
+    notes,
+    classified: NET_CLASSIFIED,
+    unparsed: NET_UNPARSED,
+    registry: NET_REGISTRY,
+  }
+}
+
 // ---- writing and checking ---------------------------------------------------------------------------------------
 
 function build(upstream: string | undefined): Record<FileName, J> {
@@ -2950,6 +2977,7 @@ function build(upstream: string | undefined): Record<FileName, J> {
     'records.json': recordsFile(),
     'hpke-rfc9180-subset.json': subsetFile(upstream),
     'discovery.json': discoveryFile(),
+    'net.json': netFile(),
   }
 }
 

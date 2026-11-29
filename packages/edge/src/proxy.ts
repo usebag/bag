@@ -1,10 +1,16 @@
+import { request as httpRequest } from 'node:http'
+import { request as httpsRequest } from 'node:https'
+import type { Duplex } from 'node:stream'
+import { AcError } from '@usebag/core'
+
 // A corporate proxy (job #3; Node 24.4.1, measured 2026-11-03): HTTPS_PROXY, HTTP_PROXY and NO_PROXY, each in either
 // case, the lowercase name first, as curl and Node read them. Node's own fetch and WebSocket go through them only when
 // NODE_USE_ENV_PROXY is set as the process starts, and Node reads it only then (setting it later changes nothing), so
 // each entry point calls useEnvProxy first: with a proxy set and that variable not, it runs itself again, once, in
 // the same process (process.execve: the same pid, arguments and stdio), with NODE_USE_ENV_PROXY=1. Everything that
 // goes out by fetch or WebSocket then uses Node's EnvHttpProxyAgent: the relay client, the subscription, telemetry.
-// node:https ignores the variable, so well-known.ts tunnels its one request itself (proxyFor, tunnelTo). A proxy's
+// node:https ignores the variable, so well-known.ts tunnels its one request itself (proxyFor, tunnel), and so does a
+// guarded relay call (adapters/pinned.ts), to the address bag checked. A proxy's
 // user and password are never shown: proxyShown names its scheme, host and port only.
 
 type Env = Readonly<Record<string, string | undefined>>
@@ -105,4 +111,39 @@ export function useEnvProxy(proc: ReexecProcess = process): string | null {
     [REEXEC_GUARD]: '1',
   })
   return null // not reached: execve replaced the process (a test's stand-in returns)
+}
+
+/** The Proxy-Authorization header of a proxy URL with a user name, Basic; none without one. */
+export function proxyAuth(proxy: URL): Record<string, string> {
+  const user = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`
+  return proxy.username === ''
+    ? {}
+    : { 'proxy-authorization': `Basic ${Buffer.from(user).toString('base64')}` }
+}
+
+/** A socket through `proxy` to `authority` (host:port) by CONNECT; resolve-failed naming the proxy when it refuses. */
+export function tunnel(proxy: URL, authority: string, signal: AbortSignal): Promise<Duplex> {
+  const shown = proxyShown(proxy)
+  const auth = proxyAuth(proxy)
+  const request = proxy.protocol === 'https:' ? httpsRequest : httpRequest
+  return new Promise<Duplex>((resolve, reject) => {
+    const refused = (why: string): void => reject(new AcError('resolve-failed', `the proxy ${shown} ${why}`))
+    const req = request({
+      host: proxy.hostname,
+      port: proxy.port || (proxy.protocol === 'https:' ? 443 : 80),
+      method: 'CONNECT',
+      path: authority,
+      headers: { host: authority, ...auth },
+      signal,
+    })
+    req.on('connect', (res, socket) => {
+      if (res.statusCode === 200) resolve(socket)
+      else {
+        socket.destroy()
+        refused(`refused CONNECT to ${authority}: ${res.statusCode}`)
+      }
+    })
+    req.on('error', (e) => refused(`failed: ${(e as { code?: string }).code ?? e.message}`))
+    req.end()
+  })
 }

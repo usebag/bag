@@ -1,6 +1,6 @@
 import { isAddress, isHandle } from '@usebag/core'
-import { type LookupReport, RelayGuard, Resolver } from '@usebag/edge'
-import { flag, list, parse, relayUrl, req, str, UsageError } from '../args.ts'
+import { type LookupReport, ownRelays, RelayGuard, Resolver } from '@usebag/edge'
+import { list, parse, privateRelays, relayList, relayUrl, req, str, UsageError } from '../args.ts'
 import { homeDir, openEdge } from '../home.ts'
 import type { Io } from '../io.ts'
 
@@ -49,14 +49,15 @@ export async function lookup(args: readonly string[], io: Io): Promise<number> {
   if (domain === null ? !isAddress(subject) && !isHandle(subject) : !DOMAIN.test(domain)) {
     throw new UsageError(`${JSON.stringify(subject)} is neither an address, domain:<host> nor a handle`)
   }
-  const relays = list(p, 'relay').map(relayUrl)
-  const allowPrivateRelays = flag(p, 'allow-private-relays')
+  const relays = relayList(p)
+  const allowPrivateRelays = privateRelays(io, p)
   const client = io.relay({})
   const home = homeDir(io, str(p, 'dir'))
   const where = { home, name: req(p, 'as'), relay: relays[0] as string, client, allowPrivateRelays }
   const opened = openEdge(io, { ...where, policy: { roots: [], types: [] } })
   try {
-    const guard = new RelayGuard({ own: relays, allowPrivate: allowPrivateRelays })
+    const own = ownRelays(home, where.name, opened.edge.address, relays)
+    const guard = new RelayGuard({ own, allowPrivate: allowPrivateRelays })
     const { store, edge } = opened
     const source = io.records(client)
     const resolver = new Resolver({ store, source, clock: io.clock, audit: edge.audit, relays, guard })

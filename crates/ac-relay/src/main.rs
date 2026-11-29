@@ -4,7 +4,8 @@
 //! ac-relay --port 0 --db /tmp/relay.sqlite [--bind 127.0.0.1] [--advertise http://<host>] [--accept-base <url>]...
 //!          [--ttl 604800]
 //!          [--skew 300] [--max-envelope-bytes 196608] [--well-known-timeout 10] [--well-known-cache-max 86400]
-//!          [--well-known-insecure-http] [--well-known-resolve <host>=<ip>:<port>]... [--dns-resolve <name>=<txt>]...
+//!          (a build with the test-flags feature only: [--well-known-insecure-http]
+//!          [--well-known-resolve <host>=<ip>:<port>]... [--dns-resolve <name>=<txt>]...)
 //!          [--header-timeout 10] [--body-timeout 30] [--connections-per-ip 79]
 //!          [--connection-reserve-permille 125] [--rate-window 60]
 //!          [--rate-per-from 120] [--rate-per-root 1200] [--rate-per-ip 600] [--fetch-per-ip 6000]
@@ -100,14 +101,17 @@ struct Args {
     /// 60 s at least unless this is shorter.
     #[arg(long, default_value_t = DEFAULT_WELL_KNOWN_CACHE_MAX)]
     well_known_cache_max: u64,
+    #[cfg(feature = "test-flags")]
     /// Test only: read well-known records over http://, and from hosts whose addresses are not public. Refused
     /// unless --bind is a loopback address.
     #[arg(long)]
     well_known_insecure_http: bool,
+    #[cfg(feature = "test-flags")]
     /// Test only: resolve a host to a fixed address in place of DNS, as curl's --resolve; repeatable. Refused
     /// unless --bind is a loopback address.
     #[arg(long, value_name = "HOST=IP:PORT", value_parser = WellKnown::parse_resolve)]
     well_known_resolve: Vec<(Domain, SocketAddr)>,
+    #[cfg(feature = "test-flags")]
     /// Test only: a TXT record at a name in place of DNS, its text quoted as in a zone file (spec/SPEC.md §12.2 item
     /// 7), such as `_bag.acme.test="v=ac1; key=ed25519:..."`; repeatable. With it, or another test-only
     /// flag, the relay asks no DNS server. Refused unless --bind is a loopback address.
@@ -313,11 +317,37 @@ fn main() -> ExitCode {
     relay()
 }
 
+/// A build with the `test-flags` feature says so once at start, whatever flags it is given.
+fn warn_test_build() {
+    #[cfg(feature = "test-flags")]
+    tracing::warn!(
+        event = "test-flags-build",
+        note = "built with test flags: the test-only flags are available; never serve anyone with this build"
+    );
+}
+
+/// The test-only settings and where they come from: the three flags in a build with the `test-flags` feature;
+/// none in any other build, which has no such flags.
+type TestOnly = (bool, Vec<(Domain, SocketAddr)>, Vec<(String, Vec<Vec<u8>>)>);
+
+impl Args {
+    #[cfg(feature = "test-flags")]
+    fn test_only(&self) -> TestOnly {
+        (self.well_known_insecure_http, self.well_known_resolve.clone(), self.dns_resolve.clone())
+    }
+
+    #[cfg(not(feature = "test-flags"))]
+    #[allow(clippy::unused_self)]
+    fn test_only(&self) -> TestOnly {
+        (false, Vec::new(), Vec::new())
+    }
+}
+
 #[tokio::main]
 async fn relay() -> ExitCode {
     let args = Args::parse();
-    let test_only =
-        args.well_known_insecure_http || !args.well_known_resolve.is_empty() || !args.dns_resolve.is_empty();
+    let (insecure_http, resolve, dns_resolve) = args.test_only();
+    let test_only = insecure_http || !resolve.is_empty() || !dns_resolve.is_empty();
     if test_only && !args.bind.is_loopback() {
         let why = format!(
             "--well-known-insecure-http, --well-known-resolve and --dns-resolve are test-only: they need a loopback \
@@ -404,13 +434,9 @@ fn apply_pin_resets(store: &SqliteStore, db: &Path) {
 }
 
 async fn start(args: Args) -> Result<(), String> {
-    let well_known = WellKnown {
-        timeout: Duration::from_secs(args.well_known_timeout),
-        cache_max: args.well_known_cache_max,
-        insecure_http: args.well_known_insecure_http,
-        resolve: args.well_known_resolve.clone(),
-        dns_resolve: args.dns_resolve.clone(),
-    };
+    let (insecure_http, resolve, dns_resolve) = args.test_only();
+    let (timeout, cache_max) = (Duration::from_secs(args.well_known_timeout), args.well_known_cache_max);
+    let well_known = WellKnown { timeout, cache_max, insecure_http, resolve, dns_resolve };
     let (trusted, header) = (args.trust_proxy.clone(), args.client_ip_header.clone());
     let mut config = Config {
         ttl: args.ttl,
@@ -478,6 +504,7 @@ async fn start(args: Args) -> Result<(), String> {
         max_store_bytes = args.max_store_bytes, metrics = metrics_at.map(|at| at.to_string()).as_deref(),
         metrics_litestream = args.metrics_litestream.as_deref(),
         txt = if config.well_known.is_test_only() { "fixed" } else { "dns" });
+    warn_test_build();
     if config.well_known.insecure_http {
         tracing::warn!(
             event = "well-known-insecure-http",

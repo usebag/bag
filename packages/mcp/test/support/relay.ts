@@ -20,7 +20,16 @@ import {
   type SocketFactory,
   type Subscription,
   type SubscriptionLink,
+  setDefaultLookup,
+  systemLookup,
 } from '@usebag/edge'
+
+// The relays of these tests are names under .test (RFC 6761), which no resolver serves: every guard given no lookup
+// asks this stand-in, which answers such a name with one public address (never connected to: the relay is in
+// memory), and any other name as the system does.
+setDefaultLookup(async (host) =>
+  host === 'test' || host.endsWith('.test') ? ['8.8.8.8'] : systemLookup(host),
+)
 
 // A relay in memory, the fake RelayClient of the MCP tests: records by relay, signer and kind; one mailbox per relay
 // and recipient, with cursors from 1; live subscriptions that wake on publish and keep acks; fetch for a party;

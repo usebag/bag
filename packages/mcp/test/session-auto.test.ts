@@ -86,7 +86,7 @@ describe('--session: the first start', () => {
     const server = s
     await eventually('the no-agent line', async () => {
       const r = await server.call('status')
-      return String(r.value.detail).includes('run ac login')
+      return String(r.value.detail).includes('run bag login')
     })
     expect(h.codes()).toEqual([])
     h.agent.login(P.jane.keys)

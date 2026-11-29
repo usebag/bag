@@ -1,25 +1,20 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { lookup as dnsLookup, resolveTxt } from 'node:dns/promises'
 import { isIPv4, isIPv6 } from 'node:net'
-import { AcError } from '@usebag/core'
-import type { Dns } from './ports.ts'
+import { AcError, classifyIp, type NetCategory } from '@usebag/core'
+import type { Dns, RelayClient } from './ports.ts'
 import { testZoneLoopback } from './test-zone.ts'
 
-// The private-address guard. A relay URL whose host is a loopback, link-local, private (RFC 1918),
-// unique-local, multicast or unspecified address, IPv4 or IPv6 (an IPv4-mapped or NAT64 address read as the IPv4 it
-// carries), or a name that resolves to any such address, is refused, unless it is one of the edge's own relays: those
-// the operator configured, which the edge already talks to. One non-public answer refuses the name, as the core's
-// judgeAddresses does, because the HTTP client may connect to any answer it is given. The table is
-// the one the relay uses; it moves to packages/core/src/net.ts when the relay's guard lands there.
+// The private-address guard. A relay URL whose host is, or resolves to, an address outside the public range of the
+// core's table (packages/core/src/net.ts, which follows the IANA IPv4 and IPv6 Special-Purpose Address Registries,
+// an IPv4-mapped or NAT64 address read as the IPv4 it carries), or a name that does not resolve, is refused, unless it
+// is one of the edge's own relays: those the operator configured, which the edge already talks to. One non-public
+// answer refuses the name, as the core's judgeAddresses does. A guarded call connects only to an address the guard
+// checked (`guarded`, below): the answers of the one lookup it judged, with the URL's name kept for TLS and Host. A
+// relay URL with a query or a fragment is not used.
 
-/** What kind of address an IP is, by the guard's table; every address outside the table is public. */
-export type AddressClass =
-  | 'public'
-  | 'loopback'
-  | 'link-local'
-  | 'private'
-  | 'ula'
-  | 'multicast'
-  | 'unspecified'
+/** What kind of address an IP is, by the core's table; every address outside it is public. */
+export type AddressClass = NetCategory
 
 /** The four bytes of a dotted-quad IPv4 address, or null for any other text. */
 export function ipv4Bytes(text: string): Uint8Array | null {
@@ -56,37 +51,13 @@ export function ipv6Bytes(text: string): Uint8Array | null {
   return out
 }
 
-function classify4(a: number, b: number): AddressClass {
-  if (a === 0) return 'unspecified' // 0.0.0.0/8, "this host on this network": 0.0.0.0 reaches the local host
-  if (a === 127) return 'loopback'
-  if (a === 169 && b === 254) return 'link-local'
-  if (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)) return 'private'
-  if (a >= 224 && a <= 239) return 'multicast'
-  return 'public'
-}
-
-function classify6(x: Uint8Array): AddressClass {
-  const zeros = (n: number): boolean => x.subarray(0, n).every((byte) => byte === 0)
-  if (zeros(16)) return 'unspecified'
-  if (zeros(15) && x[15] === 1) return 'loopback'
-  // An IPv4-mapped address (::ffff:a.b.c.d), the deprecated IPv4-compatible form (::a.b.c.d), and a NAT64 address
-  // (64:ff9b::/96, RFC 6052), as the IPv4 their low 32 bits carry, as the core reads the first and the last.
-  const nat64 =
-    x[0] === 0 && x[1] === 0x64 && x[2] === 0xff && x[3] === 0x9b && x.subarray(4, 12).every((b) => b === 0)
-  if ((zeros(10) && x[10] === 0xff && x[11] === 0xff) || zeros(12) || nat64)
-    return classify4(x[12] as number, x[13] as number)
-  if (x[0] === 0xfe && ((x[1] as number) & 0xc0) === 0x80) return 'link-local'
-  if (((x[0] as number) & 0xfe) === 0xfc) return 'ula'
-  if (x[0] === 0xff) return 'multicast'
-  return 'public'
-}
-
-/** The class of an IP address, IPv4 or IPv6; null for text that is not one (a host name). */
+/**
+ * The class of an IP address, IPv4 or IPv6 (a zone id dropped), by the core's table; null for text that is not one
+ * (a host name).
+ */
 export function classifyAddress(ip: string): AddressClass | null {
-  const v4 = ipv4Bytes(ip)
-  if (v4 !== null) return classify4(v4[0] as number, v4[1] as number)
-  const v6 = ipv6Bytes(ip)
-  return v6 === null ? null : classify6(v6)
+  const bare = ip.replace(/%.*$/, '')
+  return isIPv4(bare) || isIPv6(bare) ? (classifyIp(bare) ?? 'reserved') : null
 }
 
 /** A URL's host as the guard reads it: lowercase, an IPv6 literal without its brackets, a name without a final dot. */
@@ -102,6 +73,16 @@ export type Lookup = (host: string) => Promise<readonly string[]>
 export const systemLookup: Lookup = async (host) =>
   (await dnsLookup(host, { all: true, verbatim: true })).map((a) => a.address)
 
+let defaultLookup: Lookup | null = null
+
+/**
+ * Tests only: the lookup of every guard given none (null: getaddrinfo), so that a test whose relays are names no
+ * resolver serves asks a stand-in and no real resolver.
+ */
+export function setDefaultLookup(lookup: Lookup | null): void {
+  defaultLookup = lookup
+}
+
 /** A relay URL as the guard compares it: parsed and without a trailing slash, or as given when it does not parse. */
 export function relayKey(url: string): string {
   try {
@@ -112,20 +93,47 @@ export function relayKey(url: string): string {
 }
 
 export interface RelayGuardOptions {
-  /** The edge's own relays, which the guard always allows. */
+  /**
+   * The edge's own relays, which the guard always allows: each matched as a whole base (scheme, host, port and path, as
+   * relayKey reads them), whoever names it; never by its host or origin alone.
+   */
   readonly own: readonly string[]
-  /** Allows every relay URL: for tests, and a network of several relays on private addresses. */
+  /** Allows every relay URL, every other party's included: for tests, and a closed network of trusted relays. */
   readonly allowPrivate?: boolean
   readonly lookup?: Lookup
 }
 
 /**
- * Why the guard refuses a URL: the class of its address, `bad-url` for one that does not parse, or `userinfo` for one
- * that carries a user name or password (fetch would refuse it at every try anyway).
+ * Why the guard refuses a URL: the class of its address, `bad-url` for one that does not parse, `userinfo` for one
+ * that carries a user name or password, `query` for one with a query or a fragment, and `unresolved` for a name the
+ * guard's own lookup gives no address for.
  */
 export interface Refusal {
-  readonly range: Exclude<AddressClass, 'public'> | 'bad-url' | 'userinfo'
+  readonly range: Exclude<AddressClass, 'public'> | 'bad-url' | 'userinfo' | 'query' | 'unresolved'
   readonly detail: string
+}
+
+/** True for a relay URL with a query or a fragment, even an empty one (`?` or `#` anywhere in its text). */
+export const hasQueryOrFragment = (url: string): boolean =>
+  typeof url === 'string' && (url.includes('?') || url.includes('#'))
+
+/** The words of an `unresolved` refusal. */
+export const unresolvedDetail = (host: string): string =>
+  `bag could not resolve ${host} itself: bag connects only to a relay address it has checked. If this relay is one of yours, name it as one of your relays.`
+
+/** The line a run that passes --allow-private-relays writes to stderr, once. */
+export const GUARD_OFF_LINE =
+  "bag: --allow-private-relays: the relay address check is off for every relay this run calls, other people's included"
+
+/** Why a relay URL the person gives is refused as usage: a query or a fragment; null when it has neither. */
+export function relayInputRefusal(url: string): string | null {
+  return hasQueryOrFragment(url) ? `${url}: a relay URL takes no query (?) and no fragment (#)` : null
+}
+
+/** Where a guarded call connects: the addresses the guard checked for `host`, in its lookup's order. */
+export interface RelayPin {
+  readonly host: string
+  readonly addresses: readonly string[]
 }
 
 export class RelayGuard {
@@ -134,21 +142,36 @@ export class RelayGuard {
 
   constructor(options: RelayGuardOptions) {
     this.#o = options
-    this.#own = new Set(options.own.map(relayKey))
+    this.#own = new Set(options.own.filter((u) => !hasQueryOrFragment(u)).map(relayKey))
   }
 
-  /** True for a URL the guard allows without looking at it: one of the edge's own relays, or any with allowPrivate. */
+  /**
+   * True for a URL the guard allows without looking at it: one of the edge's own relays, or any with allowPrivate; never
+   * one with a query or a fragment.
+   */
   allows(url: string): boolean {
+    if (hasQueryOrFragment(url)) return false
     return this.#o.allowPrivate === true || this.#own.has(relayKey(url))
   }
 
   /**
    * Null when the edge may call `url`; else why not. A name with any non-public answer is refused, the range naming the
-   * first. A name that does not resolve is not refused: the call that follows fails on its own, and a later try asks
-   * again.
+   * first, and so is a name with no answer (`unresolved`): there is then no checked address to connect to.
    */
   async refusal(url: string): Promise<Refusal | null> {
     return this.allows(url) ? null : (await this.#judge(url)).refusal
+  }
+
+  /**
+   * Where a guarded call of `url` connects: null when the guard allows it outright (it goes by name, as configured);
+   * else the URL's literal address, or every answer of the one lookup the guard judged. GuardRefused for a URL the
+   * guard refuses.
+   */
+  async pin(url: string): Promise<RelayPin | null> {
+    if (this.allows(url)) return null
+    const { refusal, answers } = await this.#judge(url)
+    if (refusal !== null) throw new GuardRefused(refusal, refusal.range === 'unresolved' ? [] : answers)
+    return { host: hostOf(url), addresses: answers }
   }
 
   /**
@@ -159,25 +182,20 @@ export class RelayGuard {
    */
   async connectTo(url: string): Promise<string | null> {
     if (this.allows(url)) return null
-    const { refusal, address, answers } = await this.#judge(url)
+    const { refusal, answers } = await this.#judge(url)
+    if (refusal?.range === 'unresolved') {
+      throw new AcError('resolve-failed', `${url}: ${hostOf(url)} does not resolve`)
+    }
     if (refusal !== null) throw new GuardRefused(refusal, answers)
-    if (address === null) throw new AcError('resolve-failed', `${url}: ${hostOf(url)} does not resolve`)
-    return address
+    return answers[0] as string
   }
 
   /**
-   * The guard's verdict on a URL it does not allow outright, the address it checked (null for none), and the addresses
-   * it judged (the literal, or every answer of the name's lookup).
+   * The guard's verdict on a URL it does not allow outright, and the addresses it judged (the literal, or every answer
+   * of the name's one lookup): every one of them public when the verdict is null.
    */
-  async #judge(
-    url: string,
-  ): Promise<{ refusal: Refusal | null; address: string | null; answers: readonly string[] }> {
-    const pass = (address: string | null) => ({ refusal: null, address, answers: [] })
-    const refuse = (refusal: Refusal, answers: readonly string[] = []) => ({
-      refusal,
-      address: null,
-      answers,
-    })
+  async #judge(url: string): Promise<{ refusal: Refusal | null; answers: readonly string[] }> {
+    const refuse = (refusal: Refusal, answers: readonly string[] = []) => ({ refusal, answers })
     let parsed: URL
     try {
       parsed = new URL(url)
@@ -187,13 +205,16 @@ export class RelayGuard {
     if (parsed.username !== '' || parsed.password !== '') {
       return refuse({ range: 'userinfo', detail: 'a relay URL with a user name or password in it' })
     }
+    if (hasQueryOrFragment(url)) {
+      return refuse({ range: 'query', detail: `${url}: a relay URL with a query or a fragment is not used` })
+    }
     const host = hostOf(url)
     const literal = classifyAddress(host)
     // The test zone switch (test-zone.ts) lets a loopback literal through, and nothing else.
-    if (literal === 'loopback' && testZoneLoopback()) return pass(host)
+    if (literal === 'loopback' && testZoneLoopback()) return { refusal: null, answers: [host] }
     if (literal !== null) {
       return literal === 'public'
-        ? pass(host)
+        ? { refusal: null, answers: [host] }
         : refuse({ range: literal, detail: `${url}: ${host} is a ${literal} address` }, [host])
     }
     if (host === 'localhost' || host.endsWith('.localhost')) {
@@ -201,14 +222,16 @@ export class RelayGuard {
     }
     let answers: readonly string[]
     try {
-      answers = await (this.#o.lookup ?? systemLookup)(host)
+      answers = await (this.#o.lookup ?? defaultLookup ?? systemLookup)(host)
     } catch {
-      return pass(null)
+      answers = []
     }
-    const classes = answers.map(classifyAddress)
-    const inside = classes.filter((c): c is Exclude<AddressClass, 'public'> => c !== null && c !== 'public')
+    if (answers.length === 0) return refuse({ range: 'unresolved', detail: unresolvedDetail(host) })
+    // An answer that is not an address at all counts as reserved: only an address the table calls public passes.
+    const classes = answers.map((a) => classifyAddress(a) ?? 'reserved')
+    const inside = classes.filter((c): c is Exclude<AddressClass, 'public'> => c !== 'public')
     const first = inside[0]
-    if (first === undefined) return pass(answers.find((_, i) => classes[i] === 'public') ?? null)
+    if (first === undefined) return { refusal: null, answers }
     const n = answers.length
     return refuse(
       {
@@ -223,6 +246,64 @@ export class RelayGuard {
   async check(url: string): Promise<void> {
     const refused = await this.refusal(url)
     if (refused !== null) throw new AcError('resolve-failed', refused.detail)
+  }
+}
+
+const pinned = new AsyncLocalStorage<RelayPin>()
+
+/** The pin the current call runs under (`guarded`), or undefined for a call that goes by name. */
+export const currentPin = (): RelayPin | undefined => pinned.getStore()
+
+/**
+ * Runs `call` with every relay connection it opens going to the addresses `pin` holds (the HTTP calls and the
+ * subscription of createRelayClient read it), the name kept for TLS and Host; with a null pin, by name.
+ */
+export function withPin<T>(pin: RelayPin | null, call: () => T): T {
+  return pin === null ? pinned.exit(call) : pinned.run(pin, call)
+}
+
+/** Where a call of `url` connects: null (by name) without a guard or for a URL it allows outright; see RelayGuard.pin. */
+export function pinFor(guard: RelayGuard | undefined, url: string): Promise<RelayPin | null> {
+  return guard === undefined ? Promise.resolve(null) : guard.pin(url)
+}
+
+/**
+ * The one path of a guarded relay call: `url` judged once (GuardRefused, a resolve-failed, when refused), then `call`
+ * run connected to the address that was checked. Without a guard, or for a URL it allows outright, `call` goes by
+ * name, and starts in the same turn.
+ */
+export function guarded<T>(guard: RelayGuard | undefined, url: string, call: () => T): Promise<Awaited<T>> {
+  if (guard === undefined || guard.allows(url)) {
+    try {
+      return Promise.resolve(withPin(null, call)) as Promise<Awaited<T>>
+    } catch (e) {
+      return Promise.reject(e)
+    }
+  }
+  return guard.pin(url).then((pin) => withPin(pin, call)) as Promise<Awaited<T>>
+}
+
+/**
+ * `client` with every call judged by `guard` and connected to the address it checked (`guarded`); a subscription goes
+ * only to a URL the guard allows outright. Without a guard, `client` as it is.
+ */
+export function guardedClient(client: RelayClient, guard: RelayGuard | undefined): RelayClient {
+  if (guard === undefined) return client
+  const { pairOpen, pairClaim } = client
+  return {
+    publish: (url, bytes) => guarded(guard, url, () => client.publish(url, bytes)),
+    fetch: (url, id, proof) => guarded(guard, url, () => client.fetch(url, id, proof)),
+    fetchRecord: (url, address, kind) => guarded(guard, url, () => client.fetchRecord(url, address, kind)),
+    subscribe: (url, ...rest) => {
+      if (!guard.allows(url)) throw new AcError('resolve-failed', `${url}: not one of the edge's own relays`)
+      return client.subscribe(url, ...rest)
+    },
+    ...(pairOpen === undefined
+      ? {}
+      : { pairOpen: (url, open) => guarded(guard, url, () => pairOpen.call(client, url, open)) }),
+    ...(pairClaim === undefined
+      ? {}
+      : { pairClaim: (url, n) => guarded(guard, url, () => pairClaim.call(client, url, n)) }),
   }
 }
 

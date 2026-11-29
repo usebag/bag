@@ -13,7 +13,15 @@ import {
   verifyRecord,
 } from '@usebag/core'
 import { type Audit, reasonOf } from './audit.ts'
-import { guardRefusal, type Refusal, type RelayGuard, relayKey } from './net.ts'
+import {
+  GuardRefused,
+  pinFor,
+  type Refusal,
+  type RelayGuard,
+  type RelayPin,
+  relayKey,
+  withPin,
+} from './net.ts'
 import {
   jitterOf,
   resendTarget,
@@ -433,14 +441,16 @@ export class Sender {
     // Only the guard and the relay call are inside the try: a fault in the bookkeeping after it is not a failed publish.
     let outcome: PublishResult | RelayError | Refusal
     try {
-      const refusal = guardRefusal(this.#o.guard, t.relay)
-      const refused = refusal instanceof Promise ? await refusal : refusal
+      // One judgement per try: the records left first and the envelope both go to the address it checked.
+      const pin = await pinFor(this.#o.guard, t.relay)
       // The mailbox's records go first, to a relay the guard allows; no outcome of theirs fails the envelope.
-      const leaving = refused === null ? this.#leave(t.relay) : undefined
+      const leaving = this.#leave(t.relay, pin)
       if (leaving !== undefined) await leaving
-      outcome = refused ?? (await relay.publish(t.relay, bytes))
+      outcome = await withPin(pin, () => relay.publish(t.relay, bytes))
     } catch (e) {
-      outcome = e instanceof RelayError ? e : new RelayError(null, 0, null, String(e))
+      // A name with no answer is a relay not reached, tried again later; any other refusal is final.
+      const refused = e instanceof GuardRefused && e.refusal.range !== 'unresolved' ? e.refusal : null
+      outcome = refused ?? (e instanceof RelayError ? e : new RelayError(null, 0, null, String(e)))
     } finally {
       this.#inflight.delete(k)
     }
@@ -493,6 +503,7 @@ export class Sender {
           next_at: t.nextAt,
           ...(t.state === 'retired' ? { retired: true } : {}),
           ...(unreachable ? { cause: outcome.stopped ?? UNREACHABLE } : {}),
+          ...(unreachable && outcome.transport !== null ? { transport: outcome.transport } : {}),
         },
       })
     } else {
@@ -578,7 +589,7 @@ export class Sender {
    * Makes sure `url` holds a current address record of the mailbox, memoized per relay until the record's
    * valid_until; a no-op when leaving is off, or while the relay's memo is current.
    */
-  #leave(url: string): Promise<void> | undefined {
+  #leave(url: string, pin: RelayPin | null): Promise<void> | undefined {
     const { leaveRecords, records, relays } = this.#o
     if (leaveRecords === false || records === undefined || relays === undefined) return undefined
     const k = relayKey(url)
@@ -586,14 +597,20 @@ export class Sender {
     if (memo !== undefined && this.#o.clock.now() < memo.until) return undefined
     const running =
       this.#leaving.get(k) ??
-      this.#leaveAt(url, k, records, memo?.tries ?? 0).finally(() => this.#leaving.delete(k))
+      this.#leaveAt(url, k, records, memo?.tries ?? 0, pin).finally(() => this.#leaving.delete(k))
     this.#leaving.set(k, running)
     return running
   }
 
-  async #leaveAt(url: string, k: string, records: RecordSource, tries: number): Promise<void> {
+  async #leaveAt(
+    url: string,
+    k: string,
+    records: RecordSource,
+    tries: number,
+    pin: RelayPin | null,
+  ): Promise<void> {
     // 1. The relay holds a current address record of the mailbox: nothing to leave until it expires.
-    const there = await this.#read(records, url)
+    const there = await withPin(pin, () => this.#read(records, url))
     // 2. Else the newest one the edge's own relays serve; none, and there is nothing to leave for 60 s.
     const own = there ?? (await this.#ownRecord(records))
     let wait = 0
@@ -602,7 +619,7 @@ export class Sender {
       let status = 200
       let reason: AcErrorCode | 'ok' = 'ok'
       try {
-        await this.#o.relay.publish(url, own.bytes)
+        await withPin(pin, () => this.#o.relay.publish(url, own.bytes))
       } catch (e) {
         const err = e instanceof RelayError ? e : new RelayError(null, 0, null, String(e))
         status = err.status

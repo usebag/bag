@@ -518,6 +518,11 @@ export class RelayError extends Error {
   readonly retryAfter: number | null
   /** STOP_ABORT when the client's own signal ended the request (the bag service's stop), else null. */
   stopped: typeof STOP_ABORT | null = null
+  /**
+   * When no answer arrived, the connection's own code: ECONNREFUSED, ECONNRESET, ETIMEDOUT, ENOTFOUND or another
+   * E-code the system gave; null when there was an answer, or no code.
+   */
+  transport: string | null = null
 
   constructor(code: AcErrorCode | null, status: number, retryAfter: number | null, detail: string) {
     super(`${code ?? (status === 0 ? 'no response' : `status ${status}`)}: ${detail}`)

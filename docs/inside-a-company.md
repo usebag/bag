@@ -30,10 +30,13 @@ from build to a TLS front, backups, limits, metrics and logs. With your own rela
   1 and 10).
 - A relay makes outbound calls only to resolve `domain:` roots named in records published to it, by DNS and HTTPS to
   the host named; it needs no other outbound access (`docs/self-host.md`, sections 1 and 13).
-- A sender's edge refuses a recipient's relay on a private, loopback or link-local address unless the sender names it
-  as its own `--relay` or passes `--allow-private-relays`; a relay that other companies send to needs a public address
-  (`docs/self-host.md`, section 2). Inside one network, list the relays on every identity and the flag is not needed
-  for them.
+- A sender's edge refuses a recipient's relay on a private, loopback, link-local or other non-public address unless it
+  is one of the sender's own relays: a `--relay` it gives, or a relay its own address record lists. The match is the
+  whole relay address, path included, whoever names it, so peers on the same company relays reach each other with no
+  flag. A relay that other companies send to needs a public address (`docs/self-host.md`, section 2). Inside one
+  network, list the relays on every identity. `--allow-private-relays` turns the check off for every relay, other
+  people's included, and writes one line to stderr saying so: use it only on a closed network where every peer is
+  trusted.
 
 List two relays on each identity: a message goes to up to three of the relays its recipient lists, and a recipient
 reads every relay it lists, so one relay down loses nothing (`docs/self-host.md`, section 11).

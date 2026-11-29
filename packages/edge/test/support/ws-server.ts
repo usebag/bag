@@ -28,14 +28,17 @@ function frame(opcode: number, payload: Buffer): Buffer {
 /** One accepted connection, as the server sees it. */
 export class WsPeer {
   readonly path: string
+  /** The Host header of its upgrade request. */
+  readonly host: string
   readonly received: string[] = []
   readonly #socket: Duplex
   readonly #listeners: ((text: string) => void)[] = []
   #buffer = Buffer.alloc(0)
 
-  constructor(socket: Duplex, path: string) {
+  constructor(socket: Duplex, path: string, host = '') {
     this.#socket = socket
     this.path = path
+    this.host = host
     socket.on('data', (chunk: Buffer) => this.#data(chunk))
     socket.on('error', () => {})
   }
@@ -110,7 +113,7 @@ export async function startWsServer(onPeer: (peer: WsPeer) => void): Promise<WsS
     socket.write(
       `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
     )
-    const peer = new WsPeer(socket, req.url ?? '')
+    const peer = new WsPeer(socket, req.url ?? '', req.headers.host ?? '')
     peers.push(peer)
     onPeer(peer)
   })

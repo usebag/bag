@@ -352,6 +352,12 @@ crate_age() {
 
 # rust_advisories: cargo deny (advisories, licenses, bans, sources; deny.toml), else cargo audit alone.
 rust_advisories() {
+  # Every advisory deny.toml ignores must not reach a build, and comes out by its date (check-advisory-ignores.py).
+  "$python" -I -B scripts/check-advisory-ignores.py --self-test >/dev/null || {
+    echo "check-advisory-ignores: the self-test failed" >&2
+    return 1
+  }
+  "$python" -I -B scripts/check-advisory-ignores.py || return 1
   if [[ "$advisories" == deny ]]; then
     cargo deny --locked check
   else

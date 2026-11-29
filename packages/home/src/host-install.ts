@@ -607,7 +607,7 @@ export function installCodex(
   out.push(
     session === undefined
       ? `mcp mode: one plain identity ${name} for Codex; the first Codex session holds it and any other answers held-by. ${stop}. Pairing needs the interactive codex TUI, 0.113.0 or later, and an approval policy that lets MCP servers ask (on-request, the default). Codex asks before bag's tools that reach other agents: Allow for this session suits pair_invite and pair_accept only (each pairing still needs your answers in its dialogs); answer send, ask, handoff and delegate per call`
-      : `mcp mode: one Codex session per server, named from Codex's session id at its first tool call; type y at the agent (ac login) for each session's grant. ${stop}`,
+      : `mcp mode: one Codex session per server, named from Codex's session id at its first tool call; type y at the agent (bag login) for each session's grant. ${stop}`,
   )
 }
 

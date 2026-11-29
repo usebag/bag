@@ -18,7 +18,7 @@ packages/cli) calls `AgentClient.resign` and is the next piece. Import from `./a
 | the request framing: one JSON object per request (`buildRequest` writes it) | `handle(conn, bytes)` |
 | the terminal: print `PendingGrant.lines`, read one line, pass it as `answer` | `prepareGrant`, `confirmGrant` |
 | one printed line when a `sign` reply has `renewal: true` | after `handle` |
-| `ac logout` and SIGINT/SIGHUP: call `logout()`, re-sign the address record with the subjects it returns added to `revoked`, zero the keys | `logout` |
+| `bag logout` and SIGINT/SIGHUP: call `logout()`, re-sign the address record with the subjects it returns added to `revoked`, zero the keys | `logout` |
 
 ## The request on the wire
 

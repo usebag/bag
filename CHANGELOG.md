@@ -4,6 +4,52 @@ What changed in each published cut of bag, newest first, written for someone who
 cut adds one dated entry at the top, written from the entries of the project's change log (one entry per change, kept in
 the source repository) made since the cut before it.
 
+## v0.4.9: 2026-11-29
+
+The cut tagged v0.4.9, `@usebag/bag` 0.4.9.
+
+- **`@usebag/bag` 0.4.9**, published from this cut (`npm view @usebag/bag@0.4.9 gitHead` names it).
+
+Changes after v0.4.8.
+
+- **A relay is reached at the address bag checked.** When bag sends, looks up, receives or pairs through a relay that
+  another person's record names, it looks the relay's name up once, checks every address it gets, and connects only to
+  one of them, with the name kept for TLS and the certificate check. It follows no redirect from a relay. Behind a proxy
+  (HTTPS_PROXY or HTTP_PROXY) bag asks the proxy for the address it checked. A relay name bag cannot look up itself is
+  not used: if the relay is one of yours, name it as one of your relays.
+- **Special-purpose addresses are not used as relays.** Addresses in the shared address space that many VPNs and
+  carriers use, in the documentation, benchmarking and reserved ranges, and in the other special-purpose blocks of the
+  address registries, IPv4 and IPv6 alike, are treated as non-public, as private and loopback ones are: a relay there
+  is used only when it is one of yours. The exact blocks are in the specification's test cases.
+- **A relay address with a query or a fragment is not used.** The other relays of the same record still are, and a
+  relay you give with `?` or `#` in it is refused as a usage error; a path such as `https://example.com/bag` works.
+- **Your own relays work on a private address with no flag.** A relay is yours when you give it (`--relay`, the bag
+  service's identities) or your own address record lists it, and bag uses it also when a peer's record names that same
+  relay. The match is the whole relay address, its path included.
+- **A relay that does not answer is named with the reason** (ECONNREFUSED, ECONNRESET, ETIMEDOUT or ENOTFOUND), after
+  the relay's address in a `bag` command's `unreachable`. A message to a relay, or a read from one, that the relay cut
+  off on a kept connection before answering is sent once more, to any relay, yours or one another person's record
+  names; a new connection that fails is not tried again. bag closes a connection to a relay after 4 s idle.
+- **`bag publish` checks the relays a record lists, as `send` does.** An address record that revokes goes to every
+  relay it lists; a listed relay on a private or loopback address that is not one of yours is named as one that did not
+  take it (`resolve-failed`, exit 3), and the other relays still get it. The relay you give on the command line is yours.
+- **`send`, `resend` and `held` take `--relay` more than once,** as `inbox`, `lookup`, `pair` and `peer` do. Each relay
+  you give is treated as one of yours for that run (up to 64, matched by the whole address, path included) and is kept
+  nowhere. If you gave --relay more than once to send, resend or held, the message now goes through the first one
+  given, not the last. A record that one of your relays serves is checked as from any relay.
+- **`bag init` takes `--relay` more than once.** The identity's first address record names every relay you give, in
+  the order you give them, and is offered to each; the recovery sheet names the first. A relay that does not take the
+  record is named (`failed address ...`), the others still get it, and init exits 3 with the line that offers the record
+  again (`record keep ... --once`); init fails only when no relay took it. `bag restore` looks the record up at every
+  `--relay` you give, then at the sheet's relay, and offers the record it publishes to each of its relays the same way:
+  `bag restore` exits 3 and names each relay that did not take the record, and fails only when none took it.
+- **The relay takes no test-only flags.** `--well-known-insecure-http`, `--well-known-resolve` and `--dns-resolve` exist
+  only in a relay built for tests, which says so in its log at every start; `ac-relay --help` lists the flags a
+  relay has.
+- **`--allow-private-relays` says what it does.** It turns the address check off for every relay, the relays peers'
+  records name included, and each run that uses it writes one line to stderr saying that the check is off. Use it only
+  on a closed network where every peer is trusted.
+
 ## v0.4.8: 2026-11-27
 
 The cut tagged v0.4.8, `@usebag/bag` 0.4.8.
@@ -30,7 +76,7 @@ Changes after v0.4.7.
 - **A tool call with an argument the tool does not have is refused, and the refusal names the arguments it has.** Before,
   bag dropped such an argument without a word and ran the call without it: an `inbox` call with a guessed paging value
   read the mailbox from the start, and an `unbind` with a misspelt name ended every identity of the window. Now nothing
-  runs, and the agent reads which argument was wrong and which the tool takes, so it corrects the call at once.
+  runs, and the agent reads which argument was wrong and which the tool takes, so the agent can correct the call.
 - **`inbox` takes `newest` for the latest mail, and `cursor` as another name for the paging value.** `newest` with a
   count lists the most recent messages (the oldest of them first) without reading the mailbox from the start; older mail
   stays unread. `cursor` takes an earlier result's `next_cursor`, as `since` does. A call without either reads the

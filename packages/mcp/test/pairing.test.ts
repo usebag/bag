@@ -1106,7 +1106,7 @@ describe('pair_invite and pair_accept', () => {
     writeFileSync(join(alice.home, 'names.json'), JSON.stringify(book))
     const refused = {
       error: 'name-exists',
-      detail: `bob is ${P.carol.address}: pair under another name, pass that address as for to pair the same peer again, or change it with ac name`,
+      detail: `bob is ${P.carol.address}: pair under another name, pass that address as for to pair the same peer again, or change it with bag name add --replace`,
     }
     for (const tool of ['pair_invite', 'pair_accept']) {
       expect((await alice.call(tool, { name: 'bob' })).value).toEqual(refused)

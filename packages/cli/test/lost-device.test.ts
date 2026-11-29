@@ -7,7 +7,7 @@ import { NO_RECOVERY } from '../src/commands/keygen.ts'
 import { loadKeys } from '../src/home.ts'
 import { T0, type TestIo, tempDir, testIo } from './support/io.ts'
 import { Network } from './support/network.ts'
-import { cli, type Ran } from './support/run.ts'
+import { cli, guardOffSaid, type Ran } from './support/run.ts'
 
 // The lost device, the in-process lines assigned to this file: L4, the
 // hand acts from "device lost" to "the new identity receives a message from each former peer", counted on the
@@ -52,7 +52,8 @@ function go(p: Party, ...argv: string[]): Promise<Ran> {
   const verb = argv[0]
   const dir = verb === 'publish' || verb === 'audit' ? [] : ['--dir', p.dir]
   const priv = verb === 'send' || verb === 'inbox' || verb === 'group' ? [P] : []
-  return cli(p.io, ...argv, ...dir, ...priv)
+  const ran = cli(p.io, ...argv, ...dir, ...priv)
+  return priv.length === 0 ? ran : ran.then(guardOffSaid)
 }
 
 type Kind = 'command' | 'carry' | 'compare' | 'confirm'

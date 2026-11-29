@@ -301,12 +301,17 @@ say "dry-run-local: $(utc) head $(git rev-parse HEAD) dirty=0 line $line"
 say "dry-run-local: node $(node --version), docker $(docker version --format '{{.Server.Version}} {{.Server.Os}}/{{.Server.Arch}}' 2>/dev/null || echo unavailable), context $(docker context show 2>/dev/null || echo unknown)"
 say "dry-run-local: this Mac: ulimit -n $(ulimit -n), kern.maxfilesperproc $(sysctl -n kern.maxfilesperproc 2>/dev/null), ephemeral ports $(sysctl -n net.inet.ip.portrange.first 2>/dev/null) to $(sysctl -n net.inet.ip.portrange.last 2>/dev/null)"
 image="${DRY_IMAGE:-usebag/relay:$rev}"
+# The relay's image as this checkout holds it: deploy/relay/ where it is there, else deploy/docker/, the image a public
+# clone builds.
+dockerfile=deploy/relay/Dockerfile
+[[ -f $dockerfile ]] || dockerfile=deploy/docker/Dockerfile
+say "dry-run-local: relay image $image from $dockerfile"
 if ! docker image inspect "$image" >/dev/null 2>&1; then
-  docker build --platform linux/amd64 -f deploy/relay/Dockerfile --build-arg AC_REV="$(git rev-parse HEAD)" -t "$image" .
+  docker build --platform linux/amd64 -f "$dockerfile" --build-arg AC_REV="$(git rev-parse HEAD)" -t "$image" .
 fi
 built="$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
-if ! git diff --quiet "$built" HEAD -- Cargo.toml Cargo.lock rust-toolchain.toml crates deploy/relay/Dockerfile \
-  deploy/relay/Dockerfile.dockerignore; then
+if ! git diff --quiet "$built" HEAD -- Cargo.toml Cargo.lock rust-toolchain.toml crates "$dockerfile" \
+  "$dockerfile.dockerignore"; then
   echo "dry-run-local: $image was built from $built, whose relay sources differ from this head's" >&2
   exit 1
 fi

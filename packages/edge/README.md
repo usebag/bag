@@ -32,7 +32,8 @@ dependency is `@usebag/core`, and it has no other.
 - **Audit** (`Audit`, `verifyAuditLog`): hash-chained JSONL; `verifyAuditLog(lines)` names the first edited, removed
   or reordered line, and `verifyAuditLog(lines, anchor)` also a log cut short of its anchor (`truncated`) or rewritten
   (`diverged`), which the chain alone cannot see (below). No line holds key material.
-- **Guard** (`RelayGuard`): refuses relay URLs on private addresses that are not the edge's own (below).
+- **Guard** (`RelayGuard`): refuses relay URLs on private addresses that are not the edge's own, and connects every
+  other relay call to the address it checked (below).
 
 ## What the outbox and inbox state machines changed
 
@@ -133,16 +134,29 @@ only the lines after them; any doubt (no prefix, other rules, another digest, a 
 before, with the same refusals. Only the edge holding the writer lock writes it, at an open. To make every file checked
 whole at the next open while keeping the rows: `sqlite3 <dir>/edge.sqlite "UPDATE audit_anchor SET prefix_bytes = NULL"`.
 
-**The private-address guard** (`net.ts`): a relay URL whose host is a loopback, link-local, RFC 1918, unique-local,
-multicast or unspecified address (IPv4 and IPv6, an IPv4-mapped or IPv4-compatible address read as its IPv4,
-`0.0.0.0/8` unspecified), `localhost` or a `.localhost` name, or a name whose every address is one of those, is
-refused with `resolve-failed` before any request: a publish target (failed at once, audited with `refused` and the
-range), a record lookup at a hint relay, `Edge.fetch`, `Edge.publishRecord` and `Receiver.run`. The edge's own relays
-(`relays.urls`) are always allowed: the operator chose them, so a local or LAN relay works as before; the guard is
-for URLs a third party names, a recipient's record above all. A name that does not resolve is not refused (the call
-then fails on its own). `allowPrivateRelays: true` turns the guard off (tests; several relays on a LAN); `lookup`
-replaces getaddrinfo. It checks a name's addresses once per call and the HTTP client resolves again, so DNS
-rebinding between the two is not covered. The table moves to `packages/core/src/net.ts` when the relay's guard lands there.
+**The private-address guard** (`net.ts`): a relay URL with a query or a fragment, one whose host is an address the
+core's table (`packages/core/src/net.ts`, the IANA IPv4 and IPv6 Special-Purpose Address Registries) does not call
+public (an IPv4-mapped or NAT64 address read as its IPv4; every literal form a URL accepts, such as `127.1` or
+`0x7f000001`, read as the address it means), `localhost` or a `.localhost` name, or a name whose one lookup gives no
+address or any address that is not public, is refused with `resolve-failed` before any request: a publish target
+(failed at once, audited with `refused` and the range; a name with no answer is tried again later), a record lookup
+at a hint relay, `Edge.fetch`, `Edge.publishRecord`, `Receiver.run` and every relay call of a pairing. The other
+relays of the same record are still used. The edge's own relays (`relays.urls` and `ownRelays`: those the person
+gives, and those the identity's own address record names as its home holds it, `ownRelays(home, name, address,
+given)` in `custody/key-records.ts`) are always allowed, each matched as a whole base (scheme, host, port and path, as
+`relayKey` reads them), whoever names it; never by host alone, and never from a record received from a relay.
+
+Every guarded call takes one path, `guarded(guard, url, call)`: the guard judges the URL once (`RelayGuard.pin`), and
+`call` runs connected to the address it checked (`withPin`; `guardedClient` wraps a whole client this way, as pairing
+does). The relay client (`createRelayClient`, and `createHttpRelay` with `createWsSubscriber`) reads that pin: its
+HTTP calls and its subscription go through node:http and node:https to that address (`adapters/pinned.ts`), with the
+URL's name for TLS, the certificate check and `Host`, following no redirect, and keeping connections per name and
+address. Under an environment proxy, https and the subscription ask it to CONNECT to that address and http sends it
+an absolute request line naming that address; a proxy that refuses is the call's failure. A call to an own relay goes
+by name through the same connector (the system's resolver, a pool of its own, the proxy asked for the name), so a
+publish or a read (a GET: fetch by id, a record fetch, a rendezvous claim, the health probe) to it is sent once more on
+a reset of a kept connection too, never `pair/open`. Both pools close a connection idle for 4 s. `allowPrivateRelays: true` turns the guard off for every relay, other parties' included (tests;
+a closed network of trusted relays); `lookup` replaces getaddrinfo.
 
 ## What first contact changed
 
@@ -204,8 +218,7 @@ any pin is read), then pinned and cached as before. A source without `txt` (the 
 hands its guard to the source, and `createRecordSource` asks `RelayGuard.connectTo(url)` for the address to connect
 to (the literal, or the first public answer of the one lookup the guard judged; `GuardRefused` for a refused URL;
 `resolve-failed` for a name with no answer), then `httpGet` connects to that address through node:https with a pinned
-`lookup` (`autoSelectFamily: false`), so TLS still checks the host's name and no second DNS answer is used: no
-DNS-rebinding window. A URL the guard allows outright (`allowPrivateRelays`) connects as the host resolves. The
+`lookup` (`autoSelectFamily: false`), so TLS still checks the host's name and no second DNS answer is used. A URL the guard allows outright (`allowPrivateRelays`) connects as the host resolves. The
 test-only `allowInsecureHttp` source applies no guard, since the e2e harness's stubs are on loopback.
 
 **Handles** (`Resolver.handle`, `recipient`, `addresses`, `handleOf`): `handle(h)` resolves the org record (step 1),
@@ -447,7 +460,7 @@ telemetry.bag.dev; `telemetry-send.ts` is the only file with network code.
   sessions, `other` on a tie or with none. `telemetryReport(env, day)` is the
   preview: the machine's spool for the day under its id, or `PREVIEW_ID` (32 zeros) before `on`.
 - **The schema's copy**: `src/telemetry-schema.ts` copies the Worker's `src/schema.ts` and `builds.ts`, and
-  `MAX_BYTES` of its `index.ts`, at `TELEMETRY_SCHEMA_COMMIT` (b94e53c1). The Worker lives in usebag/infra at
+  `MAX_BYTES` of its `index.ts`, at `TELEMETRY_SCHEMA_COMMIT` (e1a23fcb). The Worker lives in usebag/infra at
   `workers/telemetry/` since 0.4.2 (here, `deploy/telemetry/`, before), and from 0.4.2 the constant names a usebag/infra
   commit, so the edge cannot import the Worker's file. `test/telemetry-report.test.ts` imports the Worker's files where
   `TELEMETRY_WORKER_SRC` names them, fails on any difference, and runs the Worker's `checkReport` on the reports it

@@ -24,7 +24,7 @@ import {
 } from '@usebag/edge'
 import { withSession } from '@usebag/enterprise-client'
 import { trustedRoot as homeTrustedRoot, PROFILES } from '@usebag/home'
-import { flag, list, parse, relayUrl, req, str, UsageError } from '../args.ts'
+import { flag, list, parse, privateRelays, relayList, req, str, UsageError } from '../args.ts'
 import { refuseWhileHeld } from '../held.ts'
 import {
   CLI_SESSION,
@@ -214,7 +214,7 @@ export async function inbox(
   const [rest, positionals] = act === null ? [args, []] : [args.slice(1), ['seq']]
   const parsed = parse(rest, { positionals, options: { ...OPTIONS, ...FLAGS } })
   const p = withSession(parsed, 'inbox', io, (d) => homeDir(io, d), UsageError)
-  const relays = [...new Set(list(p, 'relay').map(relayUrl))]
+  const relays = relayList(p)
   const relay = relays[0] as string
   const home = homeDir(io, str(p, 'dir'))
   // The book is read once, at start: a name added while inbox runs shows from its next start.
@@ -230,7 +230,7 @@ export async function inbox(
   const records = loadRecords(str(p, 'policy'), str(p, 'members'), io.clock.now())
   const once = flag(p, 'once') || act !== null || flag(p, 'quarantined')
   const policy = withRecords({ roots, types: types.length > 0 ? types : ['*'], evaluators }, records)
-  const allowPrivateRelays = flag(p, 'allow-private-relays')
+  const allowPrivateRelays = privateRelays(io, p)
   if (flag(p, 'doorbell-path')) {
     // The name and the identity are checked before a path is printed: the custody refuses a name that could leave the
     // state directory, and a home without the identity is ENOENT.

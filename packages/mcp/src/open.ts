@@ -425,7 +425,7 @@ export function openIdentity(config: Config, deps: OpenDeps): Opened {
   if (underAgent && (config.allowDelegate || chain.length !== 1)) {
     throw new ConfigError(
       'usage',
-      'under agent custody --auth is the one hop ac grant printed, and --allow-delegate is refused (A-3)',
+      'under agent custody --auth is the one hop bag grant printed, and --allow-delegate is refused (A-3)',
     )
   }
   const sealing = underAgent ? custody.agent.opener(identity.mailbox) : null

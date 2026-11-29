@@ -221,7 +221,7 @@ describe('ac login', () => {
     const ran = cli(io, 'login', '--as', 'jane', '--relay', RELAY, '--dir', h.dir)
     while (!existsSync(join(h.dir, 'agent.sock'))) await tick()
     const made = await cli(testIo(relay), 'record', 'address', 'jane-keys', '--relay', RELAY, '--dir', h.dir)
-    expect(made.err[0]).toBe('bag: window-open: a login window holds jane: run ac logout first')
+    expect(made.err[0]).toBe('bag: window-open: a login window holds jane: run bag logout --as jane first')
     open()
     while (!io.stdout.some((l) => l.startsWith('login '))) await tick()
     await cli(testIo(relay), 'logout', '--as', 'jane', '--dir', h.dir)
@@ -437,7 +437,7 @@ describe('ac login: a new epoch once the newest is 12 hours old', () => {
       `login ${h.address} until 2027-01-15T16:00:00Z on ${join(h.dir, 'agent.sock')}`,
     ])
     expect(login.io.stderr).toEqual([
-      `login: no new epoch: stale-record: ${RELAY} did not take the key record of ${h.address}; publish it again: ac keys rotate jane-keys --relay ${RELAY}; senders get resolve-failed once the newest key record lapses (ac keys rotate jane-keys --relay <url> publishes one)`,
+      `login: no new epoch: stale-record: ${RELAY} did not take the key record of ${h.address}; publish it again: bag keys rotate jane-keys --relay ${RELAY}; senders get resolve-failed once the newest key record lapses (bag keys rotate jane-keys --relay <url> publishes one)`,
     ])
     // The window is open: a first grant is signed, and the logout re-signs the record that was read, sealing key and all.
     const S = sessionAddress()
