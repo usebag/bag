@@ -1,0 +1,847 @@
+{
+  "description": "The address classes of the private-address guard (spec/SPEC.md section 8.8 item 2, section 9 item 11), read by both cores: classified, an address and its class; unparsed, text that is no address; registry, every block of the IANA IPv4 and IPv6 Special-Purpose Address Registries (Last Updated 2025-10-09) with addresses inside it, none public, and public addresses beside it.",
+  "generated_by": "packages/core/scripts/gen-vectors.ts",
+  "notes": [
+    "Kept by hand in packages/core/scripts/net-cases.ts and written as it is: no case comes from the classifier, which packages/core/test/net.test.ts and crates/ac-core/src/net/tests.rs test against them.",
+    "A block that carries an IPv4 address (::ffff:0:0/96 and 64:ff9b::/96) lists in public the public IPv4 addresses it carries."
+  ],
+  "classified": [
+    [
+      "0.0.0.0",
+      "unspecified"
+    ],
+    [
+      "0.255.255.255",
+      "unspecified"
+    ],
+    [
+      "1.1.1.1",
+      "public"
+    ],
+    [
+      "8.8.8.8",
+      "public"
+    ],
+    [
+      "9.255.255.255",
+      "public"
+    ],
+    [
+      "10.0.0.0",
+      "private"
+    ],
+    [
+      "10.255.255.255",
+      "private"
+    ],
+    [
+      "11.0.0.0",
+      "public"
+    ],
+    [
+      "100.63.255.255",
+      "public"
+    ],
+    [
+      "100.64.0.0",
+      "shared"
+    ],
+    [
+      "100.127.255.255",
+      "shared"
+    ],
+    [
+      "100.128.0.0",
+      "public"
+    ],
+    [
+      "126.255.255.255",
+      "public"
+    ],
+    [
+      "127.0.0.1",
+      "loopback"
+    ],
+    [
+      "127.255.255.254",
+      "loopback"
+    ],
+    [
+      "128.0.0.0",
+      "public"
+    ],
+    [
+      "169.253.255.255",
+      "public"
+    ],
+    [
+      "169.254.0.1",
+      "link-local"
+    ],
+    [
+      "169.254.169.254",
+      "link-local"
+    ],
+    [
+      "169.255.0.0",
+      "public"
+    ],
+    [
+      "172.15.255.255",
+      "public"
+    ],
+    [
+      "172.16.0.0",
+      "private"
+    ],
+    [
+      "172.31.255.255",
+      "private"
+    ],
+    [
+      "172.32.0.0",
+      "public"
+    ],
+    [
+      "192.0.0.8",
+      "special"
+    ],
+    [
+      "192.0.1.0",
+      "public"
+    ],
+    [
+      "192.0.2.1",
+      "documentation"
+    ],
+    [
+      "192.88.99.1",
+      "reserved"
+    ],
+    [
+      "192.167.255.255",
+      "public"
+    ],
+    [
+      "192.168.0.1",
+      "private"
+    ],
+    [
+      "192.168.255.255",
+      "private"
+    ],
+    [
+      "192.169.0.0",
+      "public"
+    ],
+    [
+      "198.17.255.255",
+      "public"
+    ],
+    [
+      "198.18.0.0",
+      "benchmarking"
+    ],
+    [
+      "198.19.255.255",
+      "benchmarking"
+    ],
+    [
+      "198.20.0.0",
+      "public"
+    ],
+    [
+      "198.51.100.7",
+      "documentation"
+    ],
+    [
+      "203.0.113.9",
+      "documentation"
+    ],
+    [
+      "223.255.255.255",
+      "public"
+    ],
+    [
+      "224.0.0.1",
+      "multicast"
+    ],
+    [
+      "239.255.255.250",
+      "multicast"
+    ],
+    [
+      "240.0.0.1",
+      "reserved"
+    ],
+    [
+      "255.255.255.255",
+      "reserved"
+    ],
+    [
+      "::",
+      "unspecified"
+    ],
+    [
+      "::1",
+      "loopback"
+    ],
+    [
+      "::2",
+      "reserved"
+    ],
+    [
+      "::1.2.3.4",
+      "reserved"
+    ],
+    [
+      "::ffff:127.0.0.1",
+      "loopback"
+    ],
+    [
+      "::ffff:7f00:1",
+      "loopback"
+    ],
+    [
+      "::ffff:10.1.2.3",
+      "private"
+    ],
+    [
+      "::ffff:169.254.169.254",
+      "link-local"
+    ],
+    [
+      "::ffff:8.8.8.8",
+      "public"
+    ],
+    [
+      "64:ff9b::8.8.8.8",
+      "public"
+    ],
+    [
+      "64:ff9b::192.168.1.1",
+      "private"
+    ],
+    [
+      "64:ff9b:1::1",
+      "reserved"
+    ],
+    [
+      "100::1",
+      "reserved"
+    ],
+    [
+      "1fff:ffff::1",
+      "reserved"
+    ],
+    [
+      "2001::1",
+      "special"
+    ],
+    [
+      "2001:1ff:ffff::1",
+      "special"
+    ],
+    [
+      "2001:200::1",
+      "public"
+    ],
+    [
+      "2001:db8::1",
+      "documentation"
+    ],
+    [
+      "2002:c000:204::1",
+      "special"
+    ],
+    [
+      "2606:4700:4700::1111",
+      "public"
+    ],
+    [
+      "2a00:1450:4001::1",
+      "public"
+    ],
+    [
+      "3fff::1",
+      "documentation"
+    ],
+    [
+      "3fff:1000::1",
+      "public"
+    ],
+    [
+      "4000::1",
+      "reserved"
+    ],
+    [
+      "fc00::1",
+      "ula"
+    ],
+    [
+      "fd12:3456:789a::1",
+      "ula"
+    ],
+    [
+      "fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "ula"
+    ],
+    [
+      "fe80::1",
+      "link-local"
+    ],
+    [
+      "FE80::ABCD",
+      "link-local"
+    ],
+    [
+      "febf:ffff::1",
+      "link-local"
+    ],
+    [
+      "fec0::1",
+      "reserved"
+    ],
+    [
+      "ff02::1",
+      "multicast"
+    ],
+    [
+      "ff0e::1",
+      "multicast"
+    ],
+    [
+      "192.31.195.255",
+      "public"
+    ],
+    [
+      "192.31.196.1",
+      "special"
+    ],
+    [
+      "192.31.197.0",
+      "public"
+    ],
+    [
+      "192.52.192.255",
+      "public"
+    ],
+    [
+      "192.52.193.1",
+      "special"
+    ],
+    [
+      "192.52.194.0",
+      "public"
+    ],
+    [
+      "192.175.47.255",
+      "public"
+    ],
+    [
+      "192.175.48.1",
+      "special"
+    ],
+    [
+      "192.175.49.0",
+      "public"
+    ],
+    [
+      "2620:4f:7fff:ffff:ffff:ffff:ffff:ffff",
+      "public"
+    ],
+    [
+      "2620:4f:8000::1",
+      "special"
+    ],
+    [
+      "2620:4f:8001::",
+      "public"
+    ]
+  ],
+  "unparsed": [
+    "",
+    "1.2.3",
+    "1.2.3.4.5",
+    "256.0.0.1",
+    "01.2.3.4",
+    "1.2.3.04",
+    "0x7f.0.0.1",
+    "1.2.3.4 ",
+    " 1.2.3.4",
+    "::1%en0",
+    "[::1]",
+    "1:2:3:4:5:6:7:8:9",
+    "1::2::3",
+    ":::",
+    ":1",
+    "1:",
+    "12345::",
+    "::ffff:1.2.3",
+    "1.2.3.4::",
+    "1:2:3:4:5:6:7:1.2.3.4",
+    "::g"
+  ],
+  "registry": [
+    {
+      "block": "0.0.0.0/8",
+      "inside": [
+        "0.0.0.0",
+        "0.255.255.255"
+      ],
+      "public": [
+        "1.0.0.0"
+      ]
+    },
+    {
+      "block": "0.0.0.0/32",
+      "inside": [
+        "0.0.0.0"
+      ],
+      "public": []
+    },
+    {
+      "block": "10.0.0.0/8",
+      "inside": [
+        "10.0.0.0",
+        "10.255.255.255"
+      ],
+      "public": [
+        "9.255.255.255",
+        "11.0.0.0"
+      ]
+    },
+    {
+      "block": "100.64.0.0/10",
+      "inside": [
+        "100.64.0.0",
+        "100.127.255.255"
+      ],
+      "public": [
+        "100.63.255.255",
+        "100.128.0.0"
+      ]
+    },
+    {
+      "block": "127.0.0.0/8",
+      "inside": [
+        "127.0.0.0",
+        "127.255.255.255"
+      ],
+      "public": [
+        "126.255.255.255",
+        "128.0.0.0"
+      ]
+    },
+    {
+      "block": "169.254.0.0/16",
+      "inside": [
+        "169.254.0.0",
+        "169.254.255.255"
+      ],
+      "public": [
+        "169.253.255.255",
+        "169.255.0.0"
+      ]
+    },
+    {
+      "block": "172.16.0.0/12",
+      "inside": [
+        "172.16.0.0",
+        "172.31.255.255"
+      ],
+      "public": [
+        "172.15.255.255",
+        "172.32.0.0"
+      ]
+    },
+    {
+      "block": "192.0.0.0/24",
+      "inside": [
+        "192.0.0.0",
+        "192.0.0.255"
+      ],
+      "public": [
+        "191.255.255.255",
+        "192.0.1.0"
+      ]
+    },
+    {
+      "block": "192.0.0.0/29",
+      "inside": [
+        "192.0.0.0",
+        "192.0.0.7"
+      ],
+      "public": []
+    },
+    {
+      "block": "192.0.0.8/32",
+      "inside": [
+        "192.0.0.8"
+      ],
+      "public": []
+    },
+    {
+      "block": "192.0.0.9/32",
+      "inside": [
+        "192.0.0.9"
+      ],
+      "public": []
+    },
+    {
+      "block": "192.0.0.10/32",
+      "inside": [
+        "192.0.0.10"
+      ],
+      "public": []
+    },
+    {
+      "block": "192.0.0.170/32 and 192.0.0.171/32",
+      "inside": [
+        "192.0.0.170",
+        "192.0.0.171"
+      ],
+      "public": []
+    },
+    {
+      "block": "192.0.2.0/24",
+      "inside": [
+        "192.0.2.0",
+        "192.0.2.255"
+      ],
+      "public": [
+        "192.0.1.255",
+        "192.0.3.0"
+      ]
+    },
+    {
+      "block": "192.31.196.0/24",
+      "inside": [
+        "192.31.196.0",
+        "192.31.196.255"
+      ],
+      "public": [
+        "192.31.195.255",
+        "192.31.197.0"
+      ]
+    },
+    {
+      "block": "192.52.193.0/24",
+      "inside": [
+        "192.52.193.0",
+        "192.52.193.255"
+      ],
+      "public": [
+        "192.52.192.255",
+        "192.52.194.0"
+      ]
+    },
+    {
+      "block": "192.88.99.0/24",
+      "inside": [
+        "192.88.99.0",
+        "192.88.99.255"
+      ],
+      "public": [
+        "192.88.98.255",
+        "192.88.100.0"
+      ]
+    },
+    {
+      "block": "192.88.99.2/32",
+      "inside": [
+        "192.88.99.2"
+      ],
+      "public": []
+    },
+    {
+      "block": "192.168.0.0/16",
+      "inside": [
+        "192.168.0.0",
+        "192.168.255.255"
+      ],
+      "public": [
+        "192.167.255.255",
+        "192.169.0.0"
+      ]
+    },
+    {
+      "block": "192.175.48.0/24",
+      "inside": [
+        "192.175.48.0",
+        "192.175.48.255"
+      ],
+      "public": [
+        "192.175.47.255",
+        "192.175.49.0"
+      ]
+    },
+    {
+      "block": "198.18.0.0/15",
+      "inside": [
+        "198.18.0.0",
+        "198.19.255.255"
+      ],
+      "public": [
+        "198.17.255.255",
+        "198.20.0.0"
+      ]
+    },
+    {
+      "block": "198.51.100.0/24",
+      "inside": [
+        "198.51.100.0",
+        "198.51.100.255"
+      ],
+      "public": [
+        "198.51.99.255",
+        "198.51.101.0"
+      ]
+    },
+    {
+      "block": "203.0.113.0/24",
+      "inside": [
+        "203.0.113.0",
+        "203.0.113.255"
+      ],
+      "public": [
+        "203.0.112.255",
+        "203.0.114.0"
+      ]
+    },
+    {
+      "block": "240.0.0.0/4",
+      "inside": [
+        "240.0.0.0",
+        "255.255.255.254"
+      ],
+      "public": []
+    },
+    {
+      "block": "255.255.255.255/32",
+      "inside": [
+        "255.255.255.255"
+      ],
+      "public": []
+    },
+    {
+      "block": "::1/128",
+      "inside": [
+        "::1"
+      ],
+      "public": []
+    },
+    {
+      "block": "::/128",
+      "inside": [
+        "::"
+      ],
+      "public": []
+    },
+    {
+      "block": "::ffff:0:0/96, as the IPv4 it carries",
+      "inside": [
+        "::ffff:10.0.0.1",
+        "::ffff:127.0.0.1",
+        "::ffff:192.31.196.1"
+      ],
+      "public": [
+        "::ffff:8.8.8.8",
+        "::ffff:100.128.0.0"
+      ]
+    },
+    {
+      "block": "64:ff9b::/96, as the IPv4 it carries",
+      "inside": [
+        "64:ff9b::10.0.0.1",
+        "64:ff9b::100.64.0.1",
+        "64:ff9b::192.175.48.1"
+      ],
+      "public": [
+        "64:ff9b::8.8.8.8",
+        "64:ff9b::100.128.0.0"
+      ]
+    },
+    {
+      "block": "64:ff9b:1::/48",
+      "inside": [
+        "64:ff9b:1::",
+        "64:ff9b:1:ffff:ffff:ffff:ffff:ffff"
+      ],
+      "public": []
+    },
+    {
+      "block": "100::/64",
+      "inside": [
+        "100::",
+        "100::ffff:ffff:ffff:ffff"
+      ],
+      "public": []
+    },
+    {
+      "block": "100:0:0:1::/64",
+      "inside": [
+        "100:0:0:1::",
+        "100:0:0:1:ffff:ffff:ffff:ffff"
+      ],
+      "public": []
+    },
+    {
+      "block": "2001::/23",
+      "inside": [
+        "2001::",
+        "2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff"
+      ],
+      "public": [
+        "2000:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+        "2001:200::"
+      ]
+    },
+    {
+      "block": "2001::/32",
+      "inside": [
+        "2001::",
+        "2001:0:ffff:ffff:ffff:ffff:ffff:ffff"
+      ],
+      "public": []
+    },
+    {
+      "block": "2001:1::1/128",
+      "inside": [
+        "2001:1::1"
+      ],
+      "public": []
+    },
+    {
+      "block": "2001:1::2/128",
+      "inside": [
+        "2001:1::2"
+      ],
+      "public": []
+    },
+    {
+      "block": "2001:1::3/128",
+      "inside": [
+        "2001:1::3"
+      ],
+      "public": []
+    },
+    {
+      "block": "2001:2::/48",
+      "inside": [
+        "2001:2::",
+        "2001:2:0:ffff:ffff:ffff:ffff:ffff"
+      ],
+      "public": []
+    },
+    {
+      "block": "2001:3::/32",
+      "inside": [
+        "2001:3::",
+        "2001:3:ffff:ffff:ffff:ffff:ffff:ffff"
+      ],
+      "public": []
+    },
+    {
+      "block": "2001:4:112::/48",
+      "inside": [
+        "2001:4:112::",
+        "2001:4:112:ffff:ffff:ffff:ffff:ffff"
+      ],
+      "public": []
+    },
+    {
+      "block": "2001:10::/28",
+      "inside": [
+        "2001:10::",
+        "2001:1f:ffff:ffff:ffff:ffff:ffff:ffff"
+      ],
+      "public": []
+    },
+    {
+      "block": "2001:20::/28",
+      "inside": [
+        "2001:20::",
+        "2001:2f:ffff:ffff:ffff:ffff:ffff:ffff"
+      ],
+      "public": []
+    },
+    {
+      "block": "2001:30::/28",
+      "inside": [
+        "2001:30::",
+        "2001:3f:ffff:ffff:ffff:ffff:ffff:ffff"
+      ],
+      "public": []
+    },
+    {
+      "block": "2001:db8::/32",
+      "inside": [
+        "2001:db8::",
+        "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff"
+      ],
+      "public": [
+        "2001:db7:ffff:ffff:ffff:ffff:ffff:ffff",
+        "2001:db9::"
+      ]
+    },
+    {
+      "block": "2002::/16",
+      "inside": [
+        "2002::",
+        "2002:808:808::1",
+        "2002:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+      ],
+      "public": [
+        "2001:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+        "2003::"
+      ]
+    },
+    {
+      "block": "2620:4f:8000::/48",
+      "inside": [
+        "2620:4f:8000::",
+        "2620:4f:8000:ffff:ffff:ffff:ffff:ffff"
+      ],
+      "public": [
+        "2620:4f:7fff:ffff:ffff:ffff:ffff:ffff",
+        "2620:4f:8001::"
+      ]
+    },
+    {
+      "block": "3fff::/20",
+      "inside": [
+        "3fff::",
+        "3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff"
+      ],
+      "public": [
+        "3ffe:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+        "3fff:1000::"
+      ]
+    },
+    {
+      "block": "5f00::/16",
+      "inside": [
+        "5f00::",
+        "5f00:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+      ],
+      "public": []
+    },
+    {
+      "block": "fc00::/7",
+      "inside": [
+        "fc00::",
+        "fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+      ],
+      "public": []
+    },
+    {
+      "block": "fe80::/10",
+      "inside": [
+        "fe80::",
+        "febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+      ],
+      "public": []
+    }
+  ]
+}

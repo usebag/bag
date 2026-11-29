@@ -228,7 +228,8 @@ describe('send: one envelope through the edge Sender, its id and each target pri
 
 describe('inbox: every relay named, each its own subscription', () => {
   const OTHER = 'http://127.0.0.1:10'
-  const both = ['--trust-root', 'x', '--relay', OTHER, '--allow-private-relays']
+  // Both relays are given, so both are the identity's own: no flag.
+  const both = ['--trust-root', 'x', '--relay', OTHER]
 
   it('reads every relay named, and a message that reaches two prints once', async () => {
     const w = await world()

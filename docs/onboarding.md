@@ -49,7 +49,7 @@ Optional flags, with their defaults:
 | `--chain-exp <seconds>` | 604800 (7 days) | the life of the chain from the org key to the agent; at most 2592000 |
 | `--max-bytes <n>` | the held record's (65536, the old default, becomes 196608), else 196608 | the largest envelope the agent's accept-from record takes |
 | `--retention <seconds>` | the held record's, else 604800 | the accept-from record's retention |
-| `--allow-private-relays` | off | lets the self-check's lookups use a relay on a private or loopback address |
+| `--allow-private-relays` | off | turns the relay address check off for every relay the self-check's lookups use, other people's included; the run writes one line to stderr saying so |
 
 Every argument is checked before anything is written. Keys that `onboard` makes are key files under `<home>/keys/`,
 as `keygen` makes them by default. Back them up as the install guide says, and never serve or send them.

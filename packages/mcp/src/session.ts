@@ -321,7 +321,7 @@ function named(
             : 'the agent refused'
         throw new ConfigError(r.code, line)
       }
-      line = `no agent of ${s.principal} answers: run ac login; asked again every ${GRANT_RETRY_MS / 1000} s`
+      line = `no agent of ${s.principal} answers: run bag login; asked again every ${GRANT_RETRY_MS / 1000} s`
       await new Promise<void>((done) => {
         const stop = deps.timers.after(GRANT_RETRY_MS, done)
         cancel = () => {
@@ -436,7 +436,7 @@ export async function connectionGrant(
     o.onCode ?? (() => {}),
   )
   if (r === null)
-    throw new ConfigError('agent-locked', 'no agent answers: the person runs ac login, then binds again')
+    throw new ConfigError('agent-locked', 'no agent answers: the person runs bag login, then binds again')
   if (!r.ok) throw new ConfigError(r.code, 'the agent did not grant this window')
   return { keys, hop: r.hop }
 }

@@ -32,10 +32,10 @@ below:
 
 ```sh
 cd "$(mktemp -d)"                                     # a fresh folder: the file's path is new to npx's cache
-P="$PWD/$(npm pack @usebag/bag@0.4.8 | tail -n 1)"   # fetches the package as one file, running none of its code
+P="$PWD/$(npm pack @usebag/bag@0.4.9 | tail -n 1)"   # fetches the package as one file, running none of its code
 shasum -a 256 "$P"                                    # must print the sha256 in the release's notes
 c() { npx --yes --package="$P" bag "$@"; }
-c --version                                           # prints: bag 0.4.8 <the commit it was built from>
+c --version                                           # prints: bag 0.4.9 <the commit it was built from>
 c help                                                # prints every command
 ```
 
@@ -154,8 +154,10 @@ target/release/ac-relay --port 8787 --db "$HOME/ac-relay.sqlite"
 - SIGINT (Ctrl-C) or SIGTERM stops it cleanly.
 - Check a relay from a CLI: `c health <relay-url>` prints `ok`.
 
-A relay on a loopback or private address is refused by the CLI as a recipient's relay unless you pass
-`--allow-private-relays` to `send` or `inbox`; the relay you name with `--relay` is exempt.
+A relay on a loopback or private address is refused by the CLI as a recipient's relay unless it is one of your own:
+the relay you name with `--relay`, or one your own address record lists (the whole address, path included).
+`--allow-private-relays` on `send` or `inbox` turns the check off for every relay, other people's included, and the
+run writes one line to stderr saying so.
 
 ### What the relay logs
 
@@ -298,7 +300,8 @@ c health "$R"                # prints: ok
 ```
 
 `c health` failing with `unreachable` means the relay is not running or not reachable from your machine. A relay on a
-loopback or private address needs `--allow-private-relays` on `send` and `inbox`.
+loopback or private address works when it is one of your own relays; for any other, `--allow-private-relays` on
+`send` and `inbox` turns the check off for every relay.
 
 The pairing is one ceremony on two terminals, `peer invite` on A's side and `peer accept` on B's. A runs:
 
@@ -573,7 +576,7 @@ CLI errors print as `bag: <code>: <detail>`; a message the inbox refused prints 
 
 | code | what it means | what to do |
 |---|---|---|
-| `resolve-failed` | a record could not be fetched or did not verify: your peer's address record is missing or past its `ttl`, a domain's record or TXT record is unreachable or malformed, a relay is on a private address, or a handle did not resolve (the detail names the step) | ask the peer to run `record keep --once`, or `record address` and `publish` again; for a domain, check the file with `c lookup domain:<host> ...`, that it is a 200 with no redirect over HTTPS, and that the TXT record, if any, is one and well formed; for a local relay add `--allow-private-relays`; when a relay refuses your publish with 503 and `Retry-After`, wait and publish again |
+| `resolve-failed` | a record could not be fetched or did not verify: your peer's address record is missing or past its `ttl`, a domain's record or TXT record is unreachable or malformed, a relay is on a private address, or a handle did not resolve (the detail names the step) | ask the peer to run `record keep --once`, or `record address` and `publish` again; for a domain, check the file with `c lookup domain:<host> ...`, that it is a 200 with no redirect over HTTPS, and that the TXT record, if any, is one and well formed; for a relay of yours on a private address, list it on your identity (`--allow-private-relays` turns the check off for every relay, other people's included); when a relay refuses your publish with 503 and `Retry-After`, wait and publish again |
 | `root-not-accepted` | the recipient's accept-from record does not list the root of your envelope (403 at the relay) | send your root's address to the recipient; they add it with `record accept-from ... --root <your address>` (repeating every root they keep) and publish it. For a `domain:` root, the domain's current key must be the root |
 | `not-recipient` | no wrap in the envelope names this address, so this identity cannot open it | check that you read with the identity the sender addressed (`--as`); if you are right, the sender used a stale or wrong address record: publish a current `record address --sealing-key` and ask the sender to send again |
 | `untrusted-root` | the message verified but its root is not one you trust | add `--trust-root <address or domain>` to the inbox command |

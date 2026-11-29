@@ -12,10 +12,22 @@ import {
   type Lagging,
   MAX_DIGIT_TRIES,
   MAX_INVITE_TTL,
+  ownRelays,
   RelayGuard,
   refuseOtherInviter,
 } from '@usebag/edge'
-import { CliError, flag, int, list, type Parsed, parse, relayUrl, req, str, UsageError } from '../args.ts'
+import {
+  CliError,
+  int,
+  type Parsed,
+  parse,
+  privateRelays,
+  relayList,
+  relayUrl,
+  req,
+  str,
+  UsageError,
+} from '../args.ts'
 import { currentKey, laggingLines } from '../epochs.ts'
 import { homeDir, loadKeys } from '../home.ts'
 import { refuseLocalOnly } from '../identities.ts'
@@ -70,7 +82,7 @@ export function pairingPorts(
     clock: io.clock,
     rng: io.rng,
     pollMs: io.idleMs,
-    guard: new RelayGuard({ own, allowPrivate }),
+    guard: new RelayGuard({ own: ownRelays(home, as, keys.signing.address, own), allowPrivate }),
     continueFrom: (found: AddressRecord | null) => continueFrom(found, home, as, keys.signing.address),
     keepAddress: (r: AddressRecord) => keepAddressCopy(home, as, r),
     continueFromAccept: (found: AcceptFromRecord | null) => heldAccept(found, home, as, keys.signing.address),
@@ -104,10 +116,10 @@ function common(p: Parsed, io: Io, what: string) {
   const also = domain === undefined ? '' : `, trusting every agent of ${domain}`
   // Every --relay the identity names, deduplicated: its records are left at all of them when the pairing completes, not
   // the rendezvous alone. The first is the one the ceremony runs on and the default rendezvous.
-  const relays = [...new Set(list(p, 'relay').map(relayUrl))]
+  const relays = relayList(p)
   const relay = relays[0] as string
   const rendezvous = relayUrl(str(p, 'rendezvous') ?? relay)
-  const ports = pairingPorts(io, home, as, keys, [...relays, rendezvous], flag(p, 'allow-private-relays'))
+  const ports = pairingPorts(io, home, as, keys, [...relays, rendezvous], privateRelays(io, p))
   const key = (): ReturnType<typeof currentKey> => currentKey(io, home, as, keys, relay)
   return { home, keys, key, ports, relay, relays, rendezvous, name, only, named, root, also }
 }

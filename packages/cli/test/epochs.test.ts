@@ -344,7 +344,7 @@ describe('rotateEpoch', () => {
       rotateEpoch(io, { home: dir, name: 'amy', keys, relays: held.relays, held }),
     ).rejects.toMatchObject({
       code: 'stale-record',
-      message: `stale-record: ${RELAY} did not take the key record of ${address}; publish it again: ac keys rotate amy --relay ${RELAY}`,
+      message: `stale-record: ${RELAY} did not take the key record of ${address}; publish it again: bag keys rotate amy --relay ${RELAY}`,
     })
     expect(io.stdout).toEqual([])
     expect(epochStore(dir).epochs(address)).toEqual([1]) // kept: the next run publishes it again
@@ -360,7 +360,7 @@ describe('rotateEpoch', () => {
       rotateEpoch(plain, { home: dir, name: 'amy', keys, relays: [RELAY], held }),
     ).rejects.toMatchObject({
       code: 'publish-failed',
-      message: `publish-failed: ${RELAY} did not take the key record of ${address}; publish it again: ac keys rotate amy --relay ${RELAY}`,
+      message: `publish-failed: ${RELAY} did not take the key record of ${address}; publish it again: bag keys rotate amy --relay ${RELAY}`,
     })
     expect(plain.stdout).toEqual([])
     const second = failing(
@@ -373,7 +373,7 @@ describe('rotateEpoch', () => {
       rotateEpoch(second, { home: dir, name: 'amy', keys, relays: [RELAY], held }),
     ).rejects.toMatchObject({
       code: 'unreachable',
-      message: `unreachable: ${RELAY} did not take the address record of ${address}; publish it again: ac keys rotate amy --relay ${RELAY}`,
+      message: `unreachable: ${RELAY} did not take the address record of ${address}; publish it again: bag keys rotate amy --relay ${RELAY}`,
     })
     expect(second.stdout).toEqual([`published key ${address} ${RELAY}`])
   })

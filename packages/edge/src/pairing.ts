@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import * as core from '@usebag/core'
 import { generateEdgeKeys } from './edge.ts'
 import { liftMaxBytes } from './max-bytes.ts'
-import { guardCheck, type RelayGuard } from './net.ts'
+import { guardedClient, type RelayGuard } from './net.ts'
 import { heldSomewhere, type Lagging, offerRecord } from './offer.ts'
 import {
   type Code,
@@ -57,6 +57,15 @@ const TOLD = new Set(['bad-code', 'bad-mac', 'not-for'])
  */
 function refusal(code: string, detail: string): Error & { readonly code: string } {
   return Object.assign(new Error(`${code}: ${detail}`), { code })
+}
+
+/**
+ * The ports with every relay call judged by their guard and connected to the address it checked (guardedClient); the
+ * guard is then used up, so nothing judges a call twice.
+ */
+function guardedPorts(p: PairingPorts): PairingPorts {
+  const { guard, ...rest } = p
+  return { ...rest, client: guardedClient(p.client, guard) }
 }
 
 /** What an invite string binds: the inviter's address, the invitation I, the relay serving I, and S in hex. */
@@ -126,7 +135,8 @@ export function readInvite(text: string): Invite {
  * claimed at the `rendezvous` relay (or the code's @host) and whose words make S. bad-code for neither, or for a word
  * not in the list; invite-expired when no invitation is open under it.
  */
-export async function inviteOf(p: PairingPorts, rendezvous: string, text: string): Promise<Invite> {
+export async function inviteOf(ports: PairingPorts, rendezvous: string, text: string): Promise<Invite> {
+  const p = guardedPorts(ports)
   const flat = text.replace(/\s/g, '')
   if (flat.startsWith(INVITE_PREFIX)) return readInvite(flat)
   const c = parseCode(text)
@@ -134,7 +144,7 @@ export async function inviteOf(p: PairingPorts, rendezvous: string, text: string
     throw refusal('bad-code', 'neither a code nor an invite string')
   }
   const at = c.at ?? rendezvous
-  const r = await claimRendezvous(p.client, at, c.nameplate, p.guard)
+  const r = await claimRendezvous(p.client, at, c.nameplate)
   const relay = r?.relays[0] ?? ''
   if (
     r === null ||
@@ -505,7 +515,7 @@ async function inviting(p: PairingPorts, o: Inviter): Promise<PeerRequest> {
     })
     const reach = { inviter: v.inviter, invitation: v.i, relays: [at], ttl: o.ttl }
     const sig = core.signPreimage(i.signing, ['ac/pair-open/1', v.inviter, v.i, [at], o.ttl])
-    const nameplate = await openRendezvous(p.client, at, { ...reach, sig }, p.guard)
+    const nameplate = await openRendezvous(p.client, at, { ...reach, sig })
     word = nameplate === null ? null : { nameplate, words: newWords(p.rng) }
     if (word !== null) v.secret = codeSecret(word, v.i)
     o.opened(word === null ? inviteText(v) : formatCode(word), exp)
@@ -570,7 +580,6 @@ export interface Acceptor {
  */
 async function accepting(p: PairingPorts, k: EdgeKeys, relay: string, v: Invite, h: Acceptor) {
   if (h.signal?.aborted) throw cancelled()
-  await guardCheck(p.guard, v.relay)
   const me = k.signing.address
   const sealing = h.key?.sealing_key ?? core.toHex(k.sealing.publicKey)
   const i = (await newest(p.client, [v.relay], v.i, 'address')) as Address | null
@@ -625,10 +634,10 @@ async function counted<T>(run: Promise<T>): Promise<T> {
 
 /** The inviter's side (inviting, above), its outcome counted. */
 export function invitePeer(p: PairingPorts, o: Inviter): Promise<PeerRequest> {
-  return counted(inviting(p, o))
+  return counted(inviting(guardedPorts(p), o))
 }
 
 /** The acceptor's side (accepting, above), its outcome counted. */
 export function acceptPeer(p: PairingPorts, k: EdgeKeys, relay: string, v: Invite, h: Acceptor) {
-  return counted(accepting(p, k, relay, v, h))
+  return counted(accepting(guardedPorts(p), k, relay, v, h))
 }

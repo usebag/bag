@@ -22,6 +22,8 @@ export interface Lagging {
   readonly code: string
   /** The record carries a revoked list, so the revocation is incomplete until this relay takes it. */
   readonly revokes: boolean
+  /** With no answer, the connection's code (RelayError.transport: ECONNREFUSED and the like), when there is one. */
+  readonly cause?: string
 }
 
 /** What one offer did, in `relays` order. */
@@ -73,7 +75,14 @@ export async function offerRecord(
         continue
       }
       first ??= e
-      lagging.push({ relay: url, kind: record.kind, code, revokes: revokes(record) })
+      const cause = e instanceof RelayError ? e.transport : null
+      lagging.push({
+        relay: url,
+        kind: record.kind,
+        code,
+        revokes: revokes(record),
+        ...(cause === null ? {} : { cause }),
+      })
     }
   }
   return { held, lagging, first }

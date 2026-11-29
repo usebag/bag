@@ -20,7 +20,7 @@ import {
 import { createRecordSource } from './adapters/well-known.ts'
 import { Audit } from './audit.ts'
 import { Gate, type GateOptions, type Held, SendHeld } from './moderation/gate.ts'
-import { guardCheck, type Lookup, RelayGuard } from './net.ts'
+import { guarded, type Lookup, RelayGuard, relayInputRefusal } from './net.ts'
 import { Policy, type PolicyOptions } from './policy.ts'
 import {
   type AuditSink,
@@ -95,6 +95,12 @@ export interface EdgeOptions {
    * off by default.
    */
   readonly allowPrivateRelays?: boolean
+  /**
+   * More of the identity's own relays, which the guard allows as it does `relays.urls`, each as a whole base: those its
+   * address record names as its home holds it, and those the person gives (ownRelays). Never a relay that a received
+   * or fetched record names.
+   */
+  readonly ownRelays?: readonly string[]
   /** How the private-address guard resolves a relay's host name (default getaddrinfo). */
   readonly lookup?: Lookup
   /** The wait before a resubscription, attempt n from 0, in milliseconds (default 250 × 2^n, at most 30,000). */
@@ -189,6 +195,11 @@ export class Edge {
   } | null = null
 
   constructor(options: EdgeOptions) {
+    // A relay of the edge's own with a query or a fragment is not used: refused as usage before anything opens.
+    for (const url of [...options.relays.urls, ...(options.ownRelays ?? [])]) {
+      const refused = relayInputRefusal(url)
+      if (refused !== null) throw Object.assign(new Error(`usage: ${refused}`), { code: 'usage' })
+    }
     this.#o = options
     const { clock, rng, store } = options
     const auth = options.auth ?? []
@@ -205,7 +216,7 @@ export class Edge {
       setPrefix: (name, prefix) => store.auditPrefixPut(name, prefix),
     })
     this.guard = new RelayGuard({
-      own: options.relays.urls,
+      own: [...options.relays.urls, ...(options.ownRelays ?? [])],
       ...(options.allowPrivateRelays === undefined ? {} : { allowPrivate: options.allowPrivateRelays }),
       ...(options.lookup === undefined ? {} : { lookup: options.lookup }),
     })
@@ -525,9 +536,8 @@ export class Edge {
     const bytes = serializeRecord(record)
     return Promise.all(
       urls.map(async (url) => {
-        const checked = guardCheck(this.guard, url)
-        if (checked !== undefined) await checked
-        return (await this.#o.relays.client.publish(url, bytes)).record ?? null
+        const answer = await guarded(this.guard, url, () => this.#o.relays.client.publish(url, bytes))
+        return answer.record ?? null
       }),
     )
   }
@@ -538,12 +548,12 @@ export class Edge {
    * is `url` byte for byte (spec/SPEC.md §8.3): pass the relays entry as listed, since nothing here adds or strips a
    * character, and a relay refuses bad-auth a proof whose audience is not its own base URL.
    */
-  async fetch(url: string, id: string): Promise<FetchedBytes> {
-    const checked = guardCheck(this.guard, url)
-    if (checked !== undefined) await checked
-    const ts = this.#o.clock.now()
-    const sig = signFetchAuth(this.#o.keys.signing, id, ts, url)
-    return this.#o.relays.client.fetch(url, id, { signer: this.address, ts, sig, auth: this.#chain.hops })
+  fetch(url: string, id: string): Promise<FetchedBytes> {
+    return guarded(this.guard, url, () => {
+      const ts = this.#o.clock.now()
+      const sig = signFetchAuth(this.#o.keys.signing, id, ts, url)
+      return this.#o.relays.client.fetch(url, id, { signer: this.address, ts, sig, auth: this.#chain.hops })
+    })
   }
 
   /** Finishes interrupted rows, subscribes at every relay of the edge, and publishes due targets on a timer. */

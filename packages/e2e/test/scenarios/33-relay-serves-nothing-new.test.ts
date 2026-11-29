@@ -3,12 +3,12 @@ import { join } from 'node:path'
 import { serializeHandleRecord, signHandleRecord, utf8 } from '@usebag/core'
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_RELAY_CMD,
   now,
   type Party,
   party,
   rawPublish,
   relayEvents,
+  TEST_RELAY_CMD,
   withSpawnedRelays,
   world,
 } from '../harness.ts'
@@ -44,7 +44,8 @@ describe('e2e scenario 33: the relay serves nothing new for handles, and --dns-r
     expect(events.find((e) => e.event === 'listening')?.txt).toBe('fixed')
     expect(events.filter((e) => e.event === 'dns-resolve').map((e) => e.names)).toEqual([name])
 
-    const cmd = process.env.AC_RELAY_CMD || DEFAULT_RELAY_CMD
+    // --dns-resolve is a test-only flag: the test build has it (harness.ts, relayCmd).
+    const cmd = TEST_RELAY_CMD
     const refused = spawnSync(
       cmd,
       [

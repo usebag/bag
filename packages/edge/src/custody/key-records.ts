@@ -48,6 +48,20 @@ export function addressCopy(home: string, name: string, address: string): Addres
 }
 
 /**
+ * The identity's own relays, for its guard: `given` (the relays the person gives: --relay, the home's settings, the
+ * service's config), then those its own address record names as this home holds it (addressCopy). Never a relay from
+ * a record received or fetched from a relay.
+ */
+export function ownRelays(
+  home: string,
+  name: string,
+  address: string,
+  given: readonly string[] = [],
+): string[] {
+  return [...new Set([...given, ...(addressCopy(home, name, address)?.relays ?? [])])]
+}
+
+/**
  * Keeps `record` as that copy, whole: a temporary file beside it, renamed over it. Records are public (spec §7). A copy
  * as new or newer stays: the copy is the home's one anchor for the revoked list, and a relay can answer an old record.
  * A rotation record is never kept: addressCopy refuses it, so it would only leave a good copy unreadable.
@@ -141,7 +155,7 @@ export function lastAddress(home: string, name: string, address: string): Addres
   if (!published && !present(copyPath(home, name))) return null
   throw new EdgeError(
     'no-held-record',
-    `no relay holds the address record of ${address} and ${copyPath(home, name)} is not a readable copy of it, so its revoked list and rotation key cannot go on: restore the home's backup, or rotate knowing they are lost: ac keys rotate ${name} --relay <url> --accept-loss`,
+    `no relay holds the address record of ${address} and ${copyPath(home, name)} is not a readable copy of it, so its revoked list and rotation key cannot go on: restore the home's backup, or rotate knowing they are lost: bag keys rotate ${name} --relay <url> --accept-loss`,
   )
 }
 

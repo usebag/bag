@@ -7,7 +7,7 @@ import { NameBook } from '../src/names.ts'
 import { addTrust, readTrust } from '../src/trust.ts'
 import { T0, type TestIo, tempDir, testIo } from './support/io.ts'
 import { Network } from './support/network.ts'
-import { cli, type Ran } from './support/run.ts'
+import { cli, guardOffSaid, type Ran } from './support/run.ts'
 
 // Lines L1 to L4 for `peer invite` and `peer accept`: homes on in-process relays by URL (support/network.ts,
 // which refuses as spec/SPEC.md §8.2 does: 409 stale-record, 403 root-not-accepted), the terminal's answers and the
@@ -56,11 +56,14 @@ async function party(net: Network, name: string, relay: string, ...answers: bool
   return { io, dir, address, name, relay }
 }
 
+/** peer invite, its peer's relays on loopback addresses allowed (the stand-ins); `ownInvite` is the default. */
 const invite = (p: Party, as: string, ...more: string[]): Promise<Ran> =>
+  ownInvite(p, as, '--allow-private-relays', ...more).then(guardOffSaid)
+const ownInvite = (p: Party, as: string, ...more: string[]): Promise<Ran> =>
   cli(p.io, 'peer', 'invite', '--as', p.name, '--relay', p.relay, '--name', as, '--dir', p.dir, ...more)
 /** peer accept, its relays on loopback addresses allowed (the guard itself: the word code describe). */
 const accept = (p: Party, as: string, text: string, ...more: string[]): Promise<Ran> =>
-  guarded(p, as, text, '--allow-private-relays', ...more)
+  guarded(p, as, text, '--allow-private-relays', ...more).then(guardOffSaid)
 const guarded = (p: Party, as: string, text: string, ...more: string[]): Promise<Ran> =>
   cli(p.io, 'peer', 'accept', '--as', p.name, '--relay', p.relay, '--name', as, '--dir', p.dir, text, ...more)
 
@@ -126,6 +129,22 @@ describe('a listed relay that does not take a record (spec/SPEC.md Appendix B 11
     expect(a.out.at(-1)).toBe(`paired bob ${bob.address}`)
     expect(b.out.join('\n')).not.toContain('failed')
     expect(roots(net, R1, alice)).toContain(bob.address)
+  })
+})
+
+describe('own relays with the guard on (no --allow-private-relays)', () => {
+  it('pairs two homes on one loopback relay: the relay each names is its own, and no stderr line', async () => {
+    const net = new Network()
+    const alice = await party(net, 'alice', R1, true)
+    const bob = await party(net, 'bob', R1, true)
+    const inviting = ownInvite(alice, 'bob')
+    const text = await printed(alice)
+    const [a, b] = await Promise.all([inviting, guarded(bob, 'alice', text)])
+    expect([a.code, b.code, a.err, b.err]).toEqual([0, 0, [], []])
+    expect([a.out.at(-1), b.out.at(-1)]).toEqual([
+      `paired bob ${bob.address}`,
+      `paired alice ${alice.address}`,
+    ])
   })
 })
 
@@ -575,7 +594,7 @@ describe('a name the book holds: the rule of the MCP tools', () => {
     writeFileSync(join(p.dir, 'names.json'), JSON.stringify({ version: 1, names }))
   }
   const refused = (name: string, address: string): string =>
-    `bag: name-exists: ${name} is ${address}: pair under another name, pass that address as --for to pair the same peer again, or change it with ac name`
+    `bag: name-exists: ${name} is ${address}: pair under another name, pass that address as --for to pair the same peer again, or change it with bag name add --replace`
 
   it('stops both commands at their first step, naming the entry: no code, no claim, no question, no network', async () => {
     const net = new Network()
@@ -1204,7 +1223,20 @@ describe('forward secrecy: the key record a pairing carries (currentKey)', () =>
 
 describe('pair: the guided one command runs the peer ceremony in one terminal', () => {
   const pairInvite = (p: Party, as: string, ...more: string[]): Promise<Ran> =>
-    cli(p.io, 'pair', '--as', p.name, '--relay', p.relay, '--name', as, '--dir', p.dir, ...more)
+    cli(
+      p.io,
+      'pair',
+      '--as',
+      p.name,
+      '--relay',
+      p.relay,
+      '--name',
+      as,
+      '--dir',
+      p.dir,
+      '--allow-private-relays',
+      ...more,
+    ).then(guardOffSaid)
   const pairAccept = (p: Party, as: string, text: string, ...more: string[]): Promise<Ran> =>
     cli(
       p.io,
@@ -1220,7 +1252,7 @@ describe('pair: the guided one command runs the peer ceremony in one terminal', 
       '--allow-private-relays',
       text,
       ...more,
-    )
+    ).then(guardOffSaid)
 
   it('invites with no code and accepts with one, pairing two homes, each with its guiding line', async () => {
     const net = new Network()
@@ -1239,6 +1271,22 @@ describe('pair: the guided one command runs the peer ceremony in one terminal', 
     expect(roots(net, R1, alice)).toContain(bob.address)
     expect(readTrust(alice.dir)[bob.address]).toBeDefined()
     expect(readTrust(bob.dir)[alice.address]).toBeDefined()
+  })
+
+  it('pairs with no --allow-private-relays when both sides are on one relay: the relay each names is its own', async () => {
+    const net = new Network()
+    const alice = await party(net, 'alice', R1, true)
+    const bob = await party(net, 'bob', R1, true)
+    const plain = (p: Party, as: string, ...more: string[]) =>
+      cli(p.io, 'pair', '--as', p.name, '--relay', p.relay, '--name', as, '--dir', p.dir, ...more)
+    const inviting = plain(alice, 'bob')
+    const text = await printed(alice)
+    const [a, b] = await Promise.all([inviting, plain(bob, 'alice', text)])
+    expect([a.code, b.code, a.err, b.err]).toEqual([0, 0, [], []])
+    expect([a.out.at(-1), b.out.at(-1)]).toEqual([
+      `paired bob ${bob.address}`,
+      `paired alice ${alice.address}`,
+    ])
   })
 
   it('refuses no-tty before anything, and asks for the petname when --name is left out', async () => {

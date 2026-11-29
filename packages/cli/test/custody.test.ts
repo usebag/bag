@@ -202,7 +202,7 @@ describe('keygen --custody agent, and the records of a principal whose login win
     expect((await cli(io, ...record(dir, 'jane-keys', '--out', file))).code).toBe(0)
     const login = await loggedIn(relay, h)
     expect(login.io.stdout[0]).toContain(`login ${address} until `)
-    const closed = 'bag: window-open: a login window holds jane: run ac logout first'
+    const closed = 'bag: window-open: a login window holds jane: run bag logout --as jane first'
     const snap = () => [relay.published.length, [...relay.records.values()]]
     const refused = async (...args: string[]) => {
       const before = snap()
@@ -228,7 +228,7 @@ describe('keygen --custody agent, and the records of a principal whose login win
     const server = createServer((c) => c.on('error', () => undefined))
     await new Promise<void>((up) => server.listen(join(dir, 'agent.sock'), up))
     const code = async (name: string) => (await cli(io, ...record(dir, name))).err[0]
-    const closed = 'bag: window-open: a login window holds jane: run ac logout first'
+    const closed = 'bag: window-open: a login window holds jane: run bag logout --as jane first'
     try {
       expect(await code('jane-keys')).toBe(closed)
       expect(await code('bob')).toBeUndefined()

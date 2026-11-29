@@ -1855,7 +1855,7 @@ sys.exit(code if code >= 0 else 128 - code)
       `published key ${dev} ${R}`,
       'restored dev',
       'recovery: printed sheet confirmed',
-      `next: ac keygen dev-agent --custody agent --principal dev, then ac login --as dev-agent --relay ${R}`,
+      `next: bag keygen dev-agent --custody agent --principal dev, then bag login --as dev-agent --relay ${R}`,
     ])
     expect(restore.err()).toContain('confirming may UN-REVOKE a key you revoked before')
     expect(restore.err()).not.toContain('no relay named holds a record')
@@ -1981,7 +1981,7 @@ sys.exit(code if code >= 0 else 128 - code)
       `published key ${loneAddress} ${R}`,
       'restored lone (no record was held: published anew)',
       'recovery: printed sheet confirmed',
-      `next: ac keygen lone-agent --custody agent --principal lone, then ac login --as lone-agent --relay ${R}`,
+      `next: bag keygen lone-agent --custody agent --principal lone, then bag login --as lone-agent --relay ${R}`,
     ])
     expect(await recordStatus(R, loneAddress)).toBe(200)
 
@@ -2120,7 +2120,7 @@ sys.exit(code if code >= 0 else 128 - code)
     expect(exact.out()).toEqual([
       `published address ${bobAddress} ${R}`,
       `published key ${bobAddress} ${R}`,
-      'recovery: none (accepted at ac init)',
+      'recovery: none (accepted at bag init)',
     ])
     expect((await served(R, bobAddress)).key).toBe(bobAddress)
     expect(readdirSync(join(hl, 'keys')).sort()).toEqual(['bob.json', 'bob.rotation.json'])

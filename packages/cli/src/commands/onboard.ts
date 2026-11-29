@@ -36,7 +36,7 @@ import {
   RelayError,
 } from '@usebag/edge'
 import { auditedPublish } from '@usebag/home'
-import { CliError, flag, int, list, parse, relayUrl, req, str, UsageError } from '../args.ts'
+import { CliError, flag, int, list, parse, privateRelays, relayUrl, req, str, UsageError } from '../args.ts'
 import { currentKey, epochDue, laggingLines, rotateEpoch } from '../epochs.ts'
 import { checkNoWindow, cliAudit, homeCustody, homeDir, loadKeys } from '../home.ts'
 import { refuseLocalOnly } from '../identities.ts'
@@ -154,7 +154,7 @@ export async function onboard(args: readonly string[], io: Io): Promise<number> 
   const custody = homeCustody(io, home)
   for (const n of [orgKey, name]) custody.holder(n)
   const relayArgs = relays.flatMap((r) => ['--relay', r])
-  const guard = flag(p, 'allow-private-relays') ? ['--allow-private-relays'] : []
+  const guard = privateRelays(io, p) ? ['--allow-private-relays'] : []
   const look = [...relayArgs, '--as', orgKey, '--dir', home, ...guard]
   if (flag(p, 'check')) return selfCheck(io, domain, handle, custody.entry(name).address, look)
 

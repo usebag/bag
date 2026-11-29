@@ -65,7 +65,7 @@ describe('windowOf and checkNoWindow', () => {
     try {
       expect(await windowOf(undefined, home, address)).toBe('agent1')
       await expect(checkNoWindow(undefined, home, address)).rejects.toThrow(
-        'window-open: a login window holds agent1: run ac logout first',
+        'window-open: a login window holds agent1: run bag logout --as agent1 first',
       )
     } finally {
       await new Promise<void>((done) => server.close(() => done()))

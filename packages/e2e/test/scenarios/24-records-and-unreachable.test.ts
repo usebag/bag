@@ -358,7 +358,14 @@ describe('e2e scenario 24: records kept alive, revocations written, and unreacha
       [
         'retry',
         'unreachable',
-        { relay: w.url, tries: 1, status: 0, next_at: Number(m?.[2]), cause: 'unreachable' },
+        {
+          relay: w.url,
+          tries: 1,
+          status: 0,
+          next_at: Number(m?.[2]),
+          cause: 'unreachable',
+          transport: 'ECONNREFUSED',
+        },
       ],
     ])
     expect((await cli('audit', 'verify', log)).out[0]).toMatch(/^ok \d+ lines$/)

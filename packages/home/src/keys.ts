@@ -97,5 +97,6 @@ export async function checkNoWindow(
   address: string,
 ): Promise<void> {
   const name = await windowOf(security, home, address)
-  if (name !== null) throw new HomeError('window-open', `a login window holds ${name}: run ac logout first`)
+  if (name !== null)
+    throw new HomeError('window-open', `a login window holds ${name}: run bag logout --as ${name} first`)
 }

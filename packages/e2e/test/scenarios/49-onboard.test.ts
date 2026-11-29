@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { join, resolve, sep } from 'node:path'
 import { type Io, processIo, run, short } from '@usebag/cli'
 import { parseTxtPresentation } from '@usebag/core'
-import { createRecordSource, httpGet, type OriginGet } from '@usebag/edge'
+import { createRecordSource, GUARD_OFF_LINE, httpGet, type OriginGet } from '@usebag/edge'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { homeSecrets, withSpawnedRelays, world } from '../harness.ts'
 
@@ -150,9 +150,10 @@ describe('e2e scenario 49: onboard on two domains, then a first exchange by hand
 
       // The first run: everything written and published; the domain serves nothing yet.
       const first = await ac(...args)
+      // Each run given --allow-private-relays writes its one stderr line (the stand-in relays are on loopback).
       expect([first.code, first.err, first.out.at(-1)]).toEqual([
         3,
-        [],
+        [GUARD_OFF_LINE],
         `self-check pending ${handle}: not resolving yet; do steps 1 and 2, then run again with --check`,
       ])
       const org = group(line(first.out, `key org-${host} `), /^key \S+ (\S+) new$/)
@@ -205,7 +206,11 @@ describe('e2e scenario 49: onboard on two domains, then a first exchange by hand
       zone.set(group(txt, record, 1).replace(/\.$/, ''), [parseTxtPresentation(group(txt, record, 2))])
 
       const check = await ac(...args, '--check')
-      expect([check.code, check.err, check.out.at(-1)]).toEqual([0, [], `self-check ok ${handle}`])
+      expect([check.code, check.err, check.out.at(-1)]).toEqual([
+        0,
+        [GUARD_OFF_LINE],
+        `self-check ok ${handle}`,
+      ])
       const found = `check _bag.${host} found kind=txt key=${org} origin https://${host}`
       expect(check.out).toContain(found)
       expect(check.out.some((l) => / found kind=handle /.test(l))).toBe(true)
@@ -220,7 +225,7 @@ describe('e2e scenario 49: onboard on two domains, then a first exchange by hand
     // The inviter's side resolves the partner's domain root (P5's `domain:` run).
     const lookupAs = ['--as', B.name, '--relay', R, '--allow-private-relays', '--dir', B.home]
     const looked = await ac('lookup', `domain:${A.host}`, ...lookupAs)
-    expect([looked.code, looked.err]).toEqual([0, []])
+    expect([looked.code, looked.err]).toEqual([0, [GUARD_OFF_LINE]])
     const viaTxt = `_bag.${A.host} found kind=txt key=${A.org} origin https://${A.host}`
     expect(looked.out).toContain(viaTxt)
     const wellKnown = `https://${A.host}/.well-known/bag/address.json found kind=address `
@@ -267,20 +272,20 @@ describe('e2e scenario 49: onboard on two domains, then a first exchange by hand
     // it. A has not resolved B's handle, so A's line names B by address.
     const there = JSON.stringify({ text: `hello ${A.handle}` })
     const sent = await ac(...sendAs(B, A, there))
-    expect([sent.code, sent.err, sent.out.length]).toEqual([0, [], 2])
+    expect([sent.code, sent.err, sent.out.length]).toEqual([0, [GUARD_OFF_LINE], 2])
     expect(sent.out[1]).toMatch(/^published /)
     const atA = await ac(...inboxOf(A))
-    expect([atA.code, atA.err]).toEqual([0, []])
+    expect([atA.code, atA.err]).toEqual([0, [GUARD_OFF_LINE]])
     expect(atA.out).toEqual([`accept ${sent.out[0]} ${B.agent} ${B.org} chat.v1 ${there}`])
 
     // A replies to B by handle; B resolved A's handle to send, so B's line names A by that handle, then A's
     // short address (inbox's label: the sender's handle under onboard's one-hop chain, signed by its root).
     const back = JSON.stringify({ text: `hello ${B.handle}` })
     const replied = await ac(...sendAs(A, B, back))
-    expect([replied.code, replied.err, replied.out.length]).toEqual([0, [], 2])
+    expect([replied.code, replied.err, replied.out.length]).toEqual([0, [GUARD_OFF_LINE], 2])
     expect(replied.out[1]).toMatch(/^published /)
     const atB = await ac(...inboxOf(B))
-    expect([atB.code, atB.err]).toEqual([0, []])
+    expect([atB.code, atB.err]).toEqual([0, [GUARD_OFF_LINE]])
     const named = `${A.handle} (${short(A.agent)})`
     expect(atB.out).toEqual([`accept ${replied.out[0]} ${named} ${A.org} chat.v1 ${back}`])
     const wall = Date.now() - started

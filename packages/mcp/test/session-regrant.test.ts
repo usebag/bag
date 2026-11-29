@@ -96,7 +96,7 @@ describe('a new login while a session is open', () => {
     h.core.logout()
     s.running.opened.agent?.probe()
     await eventually('the no-agent line', async () =>
-      String((await s.call('status')).value.detail).includes('run ac login'),
+      String((await s.call('status')).value.detail).includes('run bag login'),
     )
     h.agent.login(P.jane.keys)
     h.timers.fire((ms) => ms === GRANT_RETRY_MS)
@@ -204,7 +204,7 @@ describe('a new login while a session is open', () => {
     await h.agent.close() // the agent process went away: its window and its grants with it
     await s.running.opened.agent?.register('ab'.repeat(32)).catch(() => {}) // what a send does first
     await eventually('the no-agent line', async () =>
-      String((await s.call('status')).value.detail).includes('run ac login'),
+      String((await s.call('status')).value.detail).includes('run bag login'),
     )
   })
 })

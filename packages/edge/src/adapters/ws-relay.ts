@@ -8,6 +8,7 @@ import {
   signSubscribe,
   utf8,
 } from '@usebag/core'
+import { currentPin, type RelayPin } from '../net.ts'
 import {
   type Frame,
   type RelayClient,
@@ -16,6 +17,7 @@ import {
   type SubscriptionLink,
 } from '../ports.ts'
 import { countRelayCall, countRelayError } from '../telemetry.ts'
+import { pinnedSocket } from './pinned.ts'
 import type { Leave, RelayTurns } from './relay-turns.ts'
 
 // subscribe (spec/SPEC.md §8.5) on the global WebSocket: the relay's challenge, the auth frame signed over the
@@ -41,6 +43,10 @@ export type SocketFactory = (url: string) => SocketLike
 export const webSocketFactory: SocketFactory = (url) => new WebSocket(url)
 
 export interface WsSubscriberOptions {
+  /**
+   * The socket in place of the global WebSocket, for subscriptions that go by name only: it is never pinned, so a
+   * guarded subscription through it fails at once.
+   */
   readonly socketFactory?: SocketFactory
   /** Failed connections in a row before the subscription fails (default: never). */
   readonly maxReconnects?: number
@@ -70,6 +76,8 @@ class WsSubscription implements Subscription, AsyncIterator<Frame> {
   readonly #hops: readonly Hop[]
   readonly #o: WsSubscriberOptions
   readonly #onLink: ((link: SubscriptionLink) => void) | undefined
+  /** The checked addresses a guarded subscription connects to, each reconnect included (net.ts, guarded). */
+  readonly #pin: RelayPin | undefined = currentPin()
   readonly #frames: Frame[] = []
   /** What the next auth frame carries: the caller's cursor once, then null. */
   #cursor: number | null
@@ -173,7 +181,14 @@ class WsSubscription implements Subscription, AsyncIterator<Frame> {
     countRelayCall(this.#url)
     let socket: SocketLike
     try {
-      socket = (this.#o.socketFactory ?? webSocketFactory)(subscribeUrl(this.#url))
+      const pin = this.#pin
+      // An injected socket cannot connect to a checked address: a guarded subscription through one fails, never by name.
+      if (pin !== undefined && this.#o.socketFactory !== undefined) {
+        throw new Error("this relay client's own socket cannot connect to the address bag checked")
+      }
+      const factory =
+        this.#o.socketFactory ?? (pin === undefined ? webSocketFactory : (u) => pinnedSocket(u, pin))
+      socket = factory(subscribeUrl(this.#url))
     } catch (e) {
       leave()
       this.#fail(new RelayError(null, 0, null, `${this.#url}: ${String(e)}`))

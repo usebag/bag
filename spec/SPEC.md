@@ -899,7 +899,9 @@ an edge resolves an org's root (§9 item 4), with these rules; the defaults are 
    `revoked` list names a key of the chain; it still evaluates no caveat.
 
 The reference relay's test-only flags `--well-known-insecure-http` (http, and no guard) and `--well-known-resolve`
-(a fixed address for a host) are refused unless it listens on a loopback address, and log a warning; a relay that
+(a fixed address for a host), present only in a build with its `test-flags` cargo feature (changed 2026-11-29: the
+released relay has none of them, and a test build logs `test-flags-build` at start), are refused unless it listens on
+a loopback address, and log a warning; a relay that
 others use never sets them. Its operator's `--pin-reset <domain>` deletes one pin while the relay is stopped, for an
 org that lost its key and its rotation key: trust on first use again, by a logged decision. (Added 2026-10-26:
 the test-only `--dns-resolve <name>=<txt>`, repeatable, gives the TXT record `<txt>`, written in §12.2 item 7's text
@@ -1023,11 +1025,11 @@ to use (`--rendezvous`, default the identity's first relay; a `code@host` form o
   rebuilt with a fresh `ts` and so a different envelope id) is not a leak, and a frame whose envelope id was already
   checked is dropped. The pairing request is exempt from §9 item 1's persist-before-publish rule: the acceptor's edge
   keeps no outbox for it, since a same-requester retry is no longer a leak and the person simply retries.
-- **Private-address guard.** A rendezvous host — a pasted `code@host`, and the blob's `relays` read from an untrusted
-  rendezvous — is subject to §9 item 11: a loopback, link-local, RFC 1918, unique-local or unspecified host (or a name
-  resolving only to such) that is not a configured relay is `resolve-failed` before any request, unless the operator
-  allows private relays (`--allow-private-relays`). This closes an SSRF from a hostile peer's code or invite, and the
-  same guard now covers the long invite string's relay field.
+- **Private-address guard.** A rendezvous host (a pasted `code@host`, and the blob's `relays` read from a
+  rendezvous), the long invite string's relay field, and the relays a peer's records name during a pairing are subject
+  to §9 item 11: one that is not one of the edge's own relays is judged, `resolve-failed` before any request when
+  refused, and reached only at the address it checked, unless the operator allows every relay
+  (`--allow-private-relays`).
 
 **The invite string and the pairing request** (clarified 2026-11-03, from `packages/edge/src/pairing.ts` and
 `pair-code.ts`; `pair-code.json` pins each construction, §11). The preimages' encodings are §2.4's.
@@ -1221,12 +1223,23 @@ edge MUST:
      the id check of item 2 acts only on a frame that arrives. Resuming from the relay's ack keeps the resume point in
      the relay's current numbering, so every row after it is framed and genuine repeats are dropped by id; an unacked
      frame coming again is the only cost, already part of at-least-once delivery (added 2026-10-31; traced from code, no run yet).
-11. **Refuse private relays it was not given (normative since 2026-10-25).** An edge does not publish to, fetch
-    from or subscribe to a relay URL whose host is a loopback, link-local, private (RFC 1918), unique-local, multicast
-    or unspecified address, IPv4 or IPv6 (an IPv4-mapped address read as its IPv4), or a name that resolves only to such
-    addresses, unless the URL is one of the edge's own configured relays or its operator allows private relays; such a
-    URL is `resolve-failed`, refused before any request (a recipient's record names the relays a sender
-    publishes to). The relay's own guard for domain roots is §8.8's.
+11. **Refuse private relays it was not given, and connect only to the address it checked (normative since
+    2026-10-25; changed 2026-11-28).** An edge does not publish to, fetch from or subscribe to a relay URL that holds a
+    query or a fragment, or whose host is an address that is not public by §8.8 item 2's categories (an IPv4-mapped or
+    NAT64 address read as its IPv4), or a name whose one lookup gives no address or any address that is not public,
+    unless the URL is one of the edge's own relays or its operator allows every relay; such a URL is `resolve-failed`,
+    refused before any request, and the other relays of the same record are still used (a recipient's record names the
+    relays a sender publishes to; the record's form is §7.2's). The edge's own relays are the relays it was given and
+    those its own address record names as its home holds it, each matched as a whole base (scheme, host, port and path,
+    with the scheme and host in lower case, the default port and a trailing slash dropped), whoever names it; never by
+    its host or origin alone, and never from a record received or fetched. A call to any other relay connects only to an
+    address of that one lookup, presents the host for SNI, certificate validation and `Host`, follows no redirect (a
+    3xx is a failed try), and keeps a connection for reuse under the host and the address together; each reconnect is
+    judged again. Behind an environment proxy (HTTPS_PROXY or HTTP_PROXY, NO_PROXY honoured) it asks the proxy for that
+    address: CONNECT to it for https and a subscription, or an absolute request line naming it, with `Host` the host,
+    for http; a proxy that refuses is the call's failure, and nothing is asked by name. The operator's allowance
+    (`--allow-private-relays`) turns this off for every relay, other parties' included. The relay's own guard for
+    domain roots is §8.8's.
 12. **Follow a raw-address root only on its rotation key (added 2026-10-28).** For a pinned `address:` root, one named by its raw key address and not by a domain, an
     edge moves the pin only to a rotation countersigned by the pinned record's `rotation_key`: a record whose
     `rotated_from` is the pinned key and whose `rotation_sig` verifies under `rotation_key`, §7.3's other accepted
@@ -1584,13 +1597,14 @@ MAY still deliver mail between two of its own identities without that link ever 
 
 ## 11. Test vectors
 
-`spec/vectors/` holds nine JSON files (seven at first; `discovery.json` since 2026-10-26; `pair-code.json` since
+`spec/vectors/` holds ten JSON files (seven at first; `discovery.json` since 2026-10-26; `net.json` since 2026-11-28; `pair-code.json` since
 the pairing-code work, 2026-10-30 — the only one maintained by hand, not regenerated, so the byte-identical check below
 does not cover it; corrected 2026-11-01, from "seven JSON files"), written by
 `packages/core/scripts/gen-vectors.ts` from fixed seeds (one byte
 repeated 32 times), fixed timestamps (from 1,800,000,000, which is 2027-01-15 08:00 UTC), a seeded xorshift128+ and
 injected ephemeral keys. Each file opens with `description`, `generated_by`, `suite`, `suite_parameters`, `test_data`
-and `notes`, then lists its cases. A case's verdict is its member `result`: `"ok"` or a code from Appendix A. Each case
+and `notes`, then lists its cases; `net.json`, which holds no key material, opens with `description`, `generated_by` and
+`notes` only, and `pair-code.json`, kept by hand, with its own `note`. A case's verdict is its member `result`: `"ok"` or a code from Appendix A. Each case
 states its expected values explicitly (canonical strings, digests, ids, signatures, ciphertexts), so a consumer in any
 language needs no other source.
 
@@ -1604,6 +1618,7 @@ language needs no other source.
 | `records.json` | `cases`: signed records with their canonical strings, digests and results at several times; `invalid`: form and cap failures; `rotations`: pairs (prev, next) and their §7.3 result; `parse`: bytes (or `bytes_hex`) read as a record (§2.5, §7.1); `rotation_claims`: a record and the result of checking its claim without the previous record (§7.3) |
 | `hpke-rfc9180-subset.json` | the cases of the CFRG HPKE test-vector file for mode 0, kem 0x0020, kdf 0x0001 and aead 0x0002, every field kept, with the upstream URL, its sha256 and the download date |
 | `discovery.json` | (added 2026-10-26; §12, L2) `presentation`: TXT records written as text (§12.2 item 7) and their character-strings as `strings_hex`, or `resolve-failed`; `txt`: a domain, its `txt_name` (`null` when none is asked), the TXT records its lookup gave (each a list of strings) and where they lead (§12.2 items 1 to 4): the `key` the record must agree with (`null` without an bag record), the address record's `url` and the org's `origin`, or `resolve-failed`; `agreement`: the key a TXT names (`txt_key`, `null` for none), an org record, the record a reader had `pinned` (`null` at first contact), the verdict of the record's agreement with the TXT (§12.2 item 5) and the key `pin`ned after the reading (§7.3); `handles`: strings read as handles (§12.3 item 1) with their local part, domain and record path, or `bad-address`; `cases`: signed handle records with their canonical strings, digests and signers, and their verdict for a reader that expects an org key and a handle and holds the org's revoked list, at several times (§12.4 item 3); `invalid`: handle records that break their form; `parse`: bytes read as a handle record |
+| `net.json` | (added 2026-11-28; §8.8 item 2, §9 item 11) the address classes, read by the TypeScript and the Rust cores' tests: `classified`, an address and its class; `unparsed`, text that is no address; `registry`, every block of the IANA IPv4 and IPv6 Special-Purpose Address Registries (Last Updated 2025-10-09) with addresses inside it, none public, and public addresses beside it. Its cases are kept by hand in `packages/core/scripts/net-cases.ts` and written as they are (none comes from the classifier); `scripts/verify_vectors.py` checks its shape: every row an address or an unparsed text, each class a known name, no duplicates, the counts |
 | `pair-code.json` | (added 2026-10-30 with the pairing code, §8.10; **maintained by hand, not produced by `gen-vectors.ts`**, so the byte-identical check below does not cover it) pins the pairing-code codec and the key derivation: the wordlist encoding of the nameplate and three words, the MAC key `S = HKDF-SHA256(...)` (§8.10), and the check-digit construction, with worked inputs and expected outputs so a second implementation reproduces a code's `S` and digits byte for byte. (Clarified 2026-11-03: until then the file held only the codec and `S`. Its members `codec` and `s_derivation` stay maintained by hand; `check_digits` (a case with a leading zero among them), `request_mac`, `invite_string` and `pair_open` are written from the edge's own code by `packages/edge/scripts/gen-pair-code-vectors.ts`, whose `--check` fails when the code no longer reproduces them. The edge's tests and `scripts/verify_vectors.py` reproduce all six, and the Rust relay's tests reproduce `pair_open`.) |
 
 - **Regenerate**: `node packages/core/scripts/gen-vectors.ts`. The RFC subset is rebuilt from its own inputs;
@@ -2603,7 +2618,8 @@ The edge:
     `well-known-refused` (the reason, its fields, and `kept` with `valid_until` when the pinned key stays current),
     and `domain-roots` for a recipient that domains refused; never record bytes (implementation default).
 57. The reference relay's flags: `--well-known-timeout` (default 10), `--well-known-cache-max` (default 86,400), the
-    test-only `--well-known-insecure-http` and `--well-known-resolve <host>=<ip>:<port>`, refused (exit 2) unless the
+    test-only `--well-known-insecure-http` and `--well-known-resolve <host>=<ip>:<port>` (a `test-flags` build only),
+    refused (exit 2) unless the
     bind address is loopback and logged as a warning after `listening`, and the operator's `--pin-reset <domain>`, run
     while the relay is stopped (implementation default).
 
@@ -2712,7 +2728,8 @@ main first.
 74. The reference relay's lines and flag: a `txt` line for each lookup (`domain`, `name`, `source`, `dns` or `fixed`,
     and `records`); the `well-known` line gains `source` (`txt` or `well-known`) and `url`; `well-known-refused` gains
     the reasons `txt-lookup-failed` (with `detail`), `txt-malformed` (with `detail`), `txt-ambiguous` (with `records`)
-    and `txt-key-mismatch` (with `txt` and `offered`); the test-only `--dns-resolve <name>=<txt>`, repeatable, refused
+    and `txt-key-mismatch` (with `txt` and `offered`); the test-only `--dns-resolve <name>=<txt>` (a `test-flags` build
+    only), repeatable, refused
     (exit 2) unless the bind is loopback and logged `dns-resolve` after `listening`; with any test-only flag no DNS
     server is asked, and a name with no `--dns-resolve` has no TXT record (§8.8).
 

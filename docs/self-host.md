@@ -76,8 +76,8 @@ in their environment. Run here with `BAG_RELAY_HOST=localhost`, `BAG_RELAY_URL=h
 with the address Caddy saw, never `203.0.113.0/24`.
 
 Inside a network of your own the relay usually has a private address. A sender's edge accepts such a relay when it is
-one of its own `--relay` URLs (section 2), so every identity there lists this relay as its own relay, and as its
-`--rendezvous` for pairing (section 10).
+one of its own relays, a `--relay` URL or one its own address record lists, whoever names it (section 2), so every
+identity there lists this relay as its own relay, and as its `--rendezvous` for pairing (section 10).
 
 ### Or pull the published image
 
@@ -229,10 +229,14 @@ Checked on macOS (Apple silicon), and on Linux: Ubuntu 26.04.1 LTS on arm64, a f
 and 4 were run again from a clone of the public repository. **Not verified:** Linux on x86-64, and other
 distributions. Windows is untested (`README.md`, "Limits").
 
-A sender's edge refuses a recipient's relay whose host is a loopback, link-local, private (RFC 1918), unique-local,
-multicast or unspecified address, unless it is one of the sender's own `--relay` URLs or the sender passes
-`--allow-private-relays` (`packages/edge/src/net.ts`). So a relay that other people send to must have a public
-address. A relay on your laptop or your LAN works for you and for peers who pass that flag.
+A sender's edge refuses a recipient's relay whose host is not a public address (loopback, link-local, private,
+shared, unique-local, multicast, documentation, reserved and the other special-purpose ranges), or a name it cannot
+look up itself, unless it is one of the sender's own relays: a `--relay` URL, or one its own address record lists,
+matched as the whole address, path included (`packages/edge/src/net.ts`). It connects only to an address it checked,
+behind a proxy too. `--allow-private-relays` turns the check off for every relay, other people's included, and the run writes one line
+to stderr saying so. So a relay
+that other people send to must have a public address. A relay on your laptop or your LAN works for you and for peers
+whose own relays it is.
 
 ## 3. Build
 
@@ -983,8 +987,10 @@ v0.3.0 or before answers without the field, and its cap is its `--max-envelope-b
 - Outbound, the relay needs DNS and HTTPS on port 443 for domain roots only. Without them a `domain:` root fails
   closed, `resolve-failed`, and mail under address roots still flows.
 - Set `--abuse-contact`, and keep the blocklist file and `ac-relay block` at hand (section 9).
-- The test-only flags (`--well-known-insecure-http`, `--well-known-resolve`, `--dns-resolve`) are refused unless
-  `--bind` is a loopback address; never use them on a relay that serves anyone.
+- The relay as built here has no test-only flags: `--well-known-insecure-http`, `--well-known-resolve` and
+  `--dns-resolve` exist only in a build made with the `test-flags` cargo feature, for tests, which writes a
+  `test-flags-build` warning at every start. `deploy/docker/check-test-flags.sh <binary or image command>` checks a
+  build: its `--help` names none of them, and each is refused as an unexpected argument.
 
 ## 14. Configuration reference
 
@@ -1061,8 +1067,9 @@ domain's pin and exits without listening; run it while the relay is stopped, or 
 to `<db>.pin-resets` for the relay's next start. **Not verified** here.
 
 The rest: `--exit-on-stdin-eof` stops the relay as SIGTERM does when its stdin ends, for a parent process that holds a
-pipe to it (**not verified** here); `--version`; `--help`. Test only, refused unless `--bind` is a loopback address:
-`--well-known-insecure-http`, `--well-known-resolve <host>=<ip>:<port>`, `--dns-resolve <name>=<txt>`.
+pipe to it (**not verified** here); `--version`; `--help`. A build with the `test-flags` cargo feature, for tests only, adds three flags, refused unless `--bind` is a
+loopback address: `--well-known-insecure-http`, `--well-known-resolve <host>=<ip>:<port>`, `--dns-resolve <name>=<txt>`;
+the relay as built by `cargo build --release --locked -p ac-relay` has none of them.
 
 Two subcommands: `ac-relay probe <url> --key <file>` (section 8) and `ac-relay block <file> [+<entry> | -<entry>]...`
 (section 9).
@@ -1077,7 +1084,7 @@ A 429 and a 503 also carry `Retry-After`, the seconds to wait before trying agai
 |---|---|---|
 | `unreachable` (CLI) | no connection to the relay, or no reply | is the relay running (`c health`, `curl .../v0/health`)? Is the front forwarding to its port? |
 | `unreachable` (CLI), with `connection-refused` in the log | the client held `--connections-per-ip` connections already, and the relay closed the new one unanswered (section 7) | close the client's idle connections; behind a front, put the front's address in `--trust-proxy`, or all its clients share one cap |
-| `resolve-failed` (CLI) at a recipient's relay | the sender's edge refused a relay on a private or loopback address, or could not read the recipient's record | give your relay a public address; on a LAN, senders pass `--allow-private-relays` |
+| `resolve-failed` (CLI) at a recipient's relay | the sender's edge refused a relay on a private or loopback address, one with a query or a fragment, or a name it could not look up itself, or could not read the recipient's record | give your relay a public address; on a LAN, each sender lists the relay as its own (`--allow-private-relays` turns the check off for every relay) |
 | `resolve-failed`, 503 with `Retry-After` 60 | the relay could not resolve a `domain:` root (DNS, HTTPS, the record), and holds no valid pinned record for it | check the relay's outbound DNS and HTTPS; the `well-known-refused` line's `reason` and the `txt` line name the step. The origin must answer `/.well-known/bag/address.json` itself with 200 over HTTPS, with no redirect, and `_bag.<host>` may hold at most one `v=ac1` TXT record (section 10, "Records at your origin") |
 | `bad-auth`, 401 | a fetch or subscribe proof did not verify | for a fetch, the relay URL the client used, as its records list it, must equal `--advertise` or an `--accept-base` byte for byte (section 5; read from the code, not run); for either, check that `--as` names the mailbox's identity |
 | `future-ts`, `stale-ts`, 422 (401 at fetch) | a timestamp outside the relay's window | fix the clock on the relay or on the client |

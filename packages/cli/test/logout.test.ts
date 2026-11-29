@@ -38,7 +38,7 @@ describe('ac logout', () => {
   it('is agent-locked when no agent listens', async () => {
     const h = agentHome(dir())
     expect((await cli(testIo(new MemoryRelay()), 'logout', '--as', 'jane', '--dir', h.dir)).err).toEqual([
-      `bag: agent-locked: no agent listens at ${join(h.dir, 'agent.sock')}: run ac login`,
+      `bag: agent-locked: no agent listens at ${join(h.dir, 'agent.sock')}: run bag login`,
     ])
   })
 
@@ -69,7 +69,7 @@ describe('ac logout', () => {
     process.emit('SIGHUP')
     expect((await login.ran).code).toBe(0)
     expect((await cli(testIo(relay), 'logout', '--as', 'jane', '--dir', h.dir)).err).toEqual([
-      `bag: agent-locked: no agent listens at ${join(h.dir, 'agent.sock')}: run ac login`,
+      `bag: agent-locked: no agent listens at ${join(h.dir, 'agent.sock')}: run bag login`,
     ])
   })
 
@@ -92,8 +92,8 @@ describe('ac logout', () => {
       ],
       err: [
         `bag: the logout record is kept in ${file}; it revokes ${S}`,
-        `bag: publish it again: ac publish ${RELAY} ${file}`,
-        `bag: publish it again: ac publish ${OTHER} ${file}`,
+        `bag: publish it again: bag publish ${RELAY} ${file}`,
+        `bag: publish it again: bag publish ${OTHER} ${file}`,
       ],
     })
     expect(statSync(file).mode & 0o777).toBe(0o600)
@@ -137,7 +137,7 @@ describe('ac logout', () => {
       `incomplete revocation ${h.address} ${OTHER} rate-limited: ${INCOMPLETE_REVOCATION}`,
     ])
     const file = join(h.dir, `logout-record-${T0 + 2}.json`)
-    expect(r.err.at(-1)).toBe(`bag: publish it again: ac publish ${OTHER} ${file}`)
+    expect(r.err.at(-1)).toBe(`bag: publish it again: bag publish ${OTHER} ${file}`)
     await w.login.ran
   })
 

@@ -21,7 +21,14 @@ import {
   verifyHandleRecord,
   verifyRecord,
 } from '@usebag/core'
-import { HomeCustody, RelayError, readAuditLines, SqliteStore, verifyAuditLog } from '@usebag/edge'
+import {
+  GUARD_OFF_LINE,
+  HomeCustody,
+  RelayError,
+  readAuditLines,
+  SqliteStore,
+  verifyAuditLog,
+} from '@usebag/edge'
 import { afterAll, describe, expect, it } from 'vitest'
 import { USAGE } from '../src/cli.ts'
 import { CLI_AUDIT, epochStore } from '../src/home.ts'
@@ -38,8 +45,9 @@ import { forms } from './support/security.ts'
 
 const tmp = tempDir('onboard')
 afterAll(() => tmp.cleanup())
-// A public address literal (TEST-NET-3): onboard's private-relay warning must not fire in the other tests.
-const RELAY = 'http://203.0.113.9'
+// A public address literal by the IANA registries, never called (the tests' relays are in memory): onboard's
+// private-relay warning must not fire in the other tests.
+const RELAY = 'http://8.8.8.9'
 const DOMAIN = 'acme.test'
 const HANDLE = `jane@${DOMAIN}`
 const ORG = `org-${DOMAIN}`
@@ -559,7 +567,7 @@ describe('onboard <name> --domain <host>: the tree to serve, the records, the ch
   it('after a lapse at two relays, takes the newer accept-from, whichever relay holds it', async () => {
     // newestAccept over two relays, each with its own records (MemoryRelay's recordsAt, as login.test.ts
     // does): the newer record on the first relay, then on the second.
-    const B = 'http://203.0.113.8'
+    const B = 'http://8.8.8.8'
     for (const newerAt of [RELAY, B]) {
       const w = await world()
       const args = [...w.args.slice(0, 5), '--relay', B, ...w.args.slice(5)]
@@ -693,7 +701,7 @@ describe('onboard <name> --domain <host>: the tree to serve, the records, the ch
 
   it('one relay of two down stops nothing: the other takes the records, and the later steps run', async () => {
     const w = await world()
-    const other = 'http://203.0.113.10'
+    const other = 'http://8.8.8.10'
     w.relay.failRecordPublish.set(other, new RelayError(null, 0, null, 'connect ECONNREFUSED'))
     const ran = await cli(w.io, 'onboard', ...w.args, '--relay', other)
     const jane = (ran.out.find((l) => l.startsWith('published address ')) as string).split(' ')[2] as string
@@ -706,7 +714,7 @@ describe('onboard <name> --domain <host>: the tree to serve, the records, the ch
 
   it('audits each address and accept-from publish at each relay, a failed one with its code, in an anchored file', async () => {
     const w = await world()
-    const other = 'http://203.0.113.10'
+    const other = 'http://8.8.8.10'
     w.relay.failRecordPublish.set(other, new RelayError(null, 0, null, 'connect ECONNREFUSED'))
     expect((await cli(w.io, 'onboard', ...w.args, '--relay', other)).out).toContain(`trust ${w.inviter}`)
     const state = join(w.dir, 'state', 'jane')
@@ -887,7 +895,8 @@ describe('onboard <name> --domain <host>: the tree to serve, the records, the ch
       ['http://localhost:9', 'loopback'],
       ['http://relay.localhost:9', 'loopback'],
       ['https://relay.example.net', null],
-      ['http://203.0.113.7', null],
+      ['http://8.8.8.7', null],
+      ['http://203.0.113.7', 'documentation'],
     ]
     for (const [url, kind] of cases) {
       const w = await world()
@@ -902,12 +911,13 @@ describe('onboard <name> --domain <host>: the tree to serve, the records, the ch
     const w = await world()
     const args = w.args.map((a) => (a === RELAY ? 'http://127.0.0.1:9' : a))
     const allowed = await cli(w.io, 'onboard', ...args, '--allow-private-relays')
-    expect([allowed.code, allowed.err]).toEqual([3, []])
+    // The flag's one stderr line, and no warning.
+    expect([allowed.code, allowed.err]).toEqual([3, [GUARD_OFF_LINE]])
     // The record is not written under --check, so there is nothing to warn about, flag or no flag.
     const checked = await cli(w.io, 'onboard', ...args, '--check')
     expect([checked.code, checked.err]).toEqual([3, []])
     const both = await cli(w.io, 'onboard', ...args, '--check', '--allow-private-relays')
-    expect([both.code, both.err]).toEqual([3, []])
+    expect([both.code, both.err]).toEqual([3, [GUARD_OFF_LINE]])
   })
 
   it('refuses a bad --domain, a one-label domain and a missing --relay or --accept: exit 1, nothing written', async () => {

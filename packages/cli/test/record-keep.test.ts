@@ -425,7 +425,9 @@ describe('record keep: the records signed again at half their ttl and republishe
       expect(io.stdout.slice(-2)).toEqual([`held window-open ${bobs}`, `next ${T0 + 1860}`])
       expect([relay.published.length, held(relay, bobs, 'address').iat]).toEqual([published, T0])
       const once = await cli(io, ...keepArgs(dir, '--relay', RELAY, '--once'))
-      expect(once.err).toEqual(['bag: window-open: a login window holds jane: run ac logout first'])
+      expect(once.err).toEqual([
+        'bag: window-open: a login window holds jane: run bag logout --as jane first',
+      ])
       expect(relay.published.length).toBe(published)
     } finally {
       await new Promise<void>((down) => server.close(() => down()))
@@ -655,7 +657,7 @@ describe('record keep: a new epoch before the republish, once the newest is 12 h
       code: 1,
       out: [],
       err: [
-        `bag: stale-record: ${RELAY} did not take the key record of ${bobs}; publish it again: ac keys rotate bob --relay ${RELAY}`,
+        `bag: stale-record: ${RELAY} did not take the key record of ${bobs}; publish it again: bag keys rotate bob --relay ${RELAY}`,
       ],
     })
     expect(held(relay, bobs, 'address')).toEqual(before)

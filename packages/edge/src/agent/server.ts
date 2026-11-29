@@ -337,7 +337,7 @@ export class AgentServer {
         throw new AcError('not-authorized', "a device re-signs no record of P's")
       if (!RECORD_KINDS.some((k) => k === kind)) throw new AcError('bad-shape', 'resign args are [kind]')
       const signing = this.#o.agent.windowEnd() === null ? null : this.#signing
-      if (signing === null) throw new AgentError('agent-locked', 'no login window is open: run ac login')
+      if (signing === null) throw new AgentError('agent-locked', 'no login window is open: run bag login')
       const last = this.#o.records.get(kind)
       if (last === undefined) throw new AcError('bad-record', `no ${kind} record is held`)
       if (last.kind === 'address' && last.rotated_from !== null)

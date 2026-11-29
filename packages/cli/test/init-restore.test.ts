@@ -12,6 +12,7 @@ import {
 } from '@usebag/core'
 import {
   generateEdgeKeys,
+  RelayError,
   readRecoveryState,
   readSheet,
   type Seeds,
@@ -195,7 +196,7 @@ describe('ac init', () => {
     expect(io.stdout).toEqual([
       `published address ${address} ${R}`,
       `published key ${address} ${R}`,
-      'recovery: none (accepted at ac init)',
+      'recovery: none (accepted at bag init)',
     ])
     expect(readRecoveryState(dir, address)?.copy).toBe('none')
     expect(auditOf(dir, 'bob').map((l) => [l.event, l.decision])).toEqual([
@@ -225,6 +226,79 @@ describe('ac init', () => {
     expect([io.stdout, io.stderr, files(dir), net.log]).toEqual([[], [], [], []])
   })
 
+  /** An ac init on a terminal that confirms its sheet, with every relay of `relays` given in order. */
+  async function initAt(net: Network, relays: string[], dir = home()) {
+    const io = term(net)
+    const readLine = io.readLine
+    Object.assign(io, { readLine: async () => io.stdout[SHEET_LINES - 1] ?? (await readLine()) })
+    const ran = await init(['alice', ...relays.flatMap((u) => ['--relay', u]), '--dir', dir], io).catch(
+      (x) => x,
+    )
+    return {
+      io,
+      dir,
+      ran,
+      address: (io.stdout.find((l) => l.startsWith('published address ')) ?? '').split(' ')[2] as string,
+    }
+  }
+  const R2 = 'http://127.0.0.1:2'
+
+  it('names every relay given in the first address record, in order, publishes at each, and the sheet names the first', async () => {
+    const net = new Network()
+    const { io, dir, ran, address } = await initAt(net, [R2, R])
+    expect(ran).toBe(0)
+    expect(readSheet(io.stdout.slice(0, SHEET_LINES))).toEqual({ seeds: expect.any(Object), relay: R2 })
+    expect(io.stdout.filter((l) => l.startsWith('published address '))).toEqual([
+      `published address ${address} ${R2}`,
+      `published address ${address} ${R}`,
+    ])
+    for (const url of [R2, R]) {
+      expect((parseRecord(net.record(url, address, 'address') as string) as AddressRecord).relays).toEqual([
+        R2,
+        R,
+      ])
+    }
+    const ids = JSON.parse(readFileSync(join(dir, 'identities.json'), 'utf8')) as {
+      identities: { relays: string[] }[]
+    }
+    expect(ids.identities[0]?.relays).toEqual([R2, R])
+  })
+
+  it('names a relay that did not take the first record, still publishes at the others, and exits 3', async () => {
+    const net = new Network()
+    net.at(R2).failRecordPublish.set(R2, new RelayError(null, 0, null, 'down'))
+    const { io, ran, address } = await initAt(net, [R, R2])
+    expect(ran).toBe(3)
+    expect(io.stdout).toContain(`published address ${address} ${R}`)
+    expect(io.stdout).toContain(`failed address ${address} ${R2} unreachable`)
+    expect(io.stderr).toContain(
+      `alice is stored and its address record held at 1 of 2 relays; offer it again: bag record keep --as alice --relay ${R} --relay ${R2} --once`,
+    )
+    expect((parseRecord(net.record(R, address, 'address') as string) as AddressRecord).relays).toEqual([
+      R,
+      R2,
+    ])
+  })
+
+  it('fails, the identity stored, when no relay given takes the first record', async () => {
+    const net = new Network()
+    for (const url of [R, R2]) net.at(url).failRecordPublish.set(url, new RelayError(null, 0, null, 'down'))
+    const { ran, dir } = await initAt(net, [R, R2])
+    expect([code(ran), (ran as Error).message]).toEqual([
+      'publish-failed',
+      expect.stringMatching(
+        /^publish-failed: alice is stored with its state, but http:\/\/127\.0\.0\.1:1 did not take its address record/,
+      ),
+    ])
+    expect(existsSync(join(dir, 'keys', 'alice.json'))).toBe(true)
+  })
+
+  it('refuses a relay with a query or a fragment as usage, before anything is printed', async () => {
+    const net = new Network()
+    const { io, ran } = await initAt(net, [R, `${R2}/?x=1`])
+    expect([code(ran), io.stdout]).toEqual(['usage', []])
+  })
+
   it('says a publish that failed left the identity stored, and names the step that publishes it', async () => {
     const net = new Network()
     const dir = home()
@@ -237,12 +311,12 @@ describe('ac init', () => {
     expect([code(e), (e as Error).message]).toEqual([
       'relay-unreachable',
       expect.stringMatching(
-        /^relay-unreachable: alice is stored with its state, but .* did not take its address record; make and publish it: ac record address alice /,
+        /^relay-unreachable: alice is stored with its state, but .* did not take its address record; make and publish it: bag record address alice /,
       ),
     ])
     expect((e as Error).message).toMatch(
       new RegExp(
-        `--relay ${R} --rotation-key ed25519:[0-9a-f]{64}, then ac publish, then ac keys rotate alice --relay ${R}$`,
+        `--relay ${R} --rotation-key ed25519:[0-9a-f]{64} --out <file>, then bag publish ${R} <file>, then bag keys rotate alice --relay ${R}$`,
       ),
     )
     expect(['alice.json', 'alice.rotation.json'].map((f) => existsSync(join(dir, 'keys', f)))).toEqual([
@@ -286,7 +360,7 @@ describe('ac init', () => {
     const e = await init(['alice', '--relay', R, '--dir', dir], io).catch((x) => x)
     expect([code(e), taken]).toEqual(['relay-unreachable', ['address']])
     expect((e as Error).message).toBe(
-      `relay-unreachable: alice is stored with its state, but relay-unreachable: ${R} did not take the key record of ${io.stdout.at(-1)?.split(' ')[2]}; publish it again: ac keys rotate alice --relay ${R}`,
+      `relay-unreachable: alice is stored with its state, but relay-unreachable: ${R} did not take the key record of ${io.stdout.at(-1)?.split(' ')[2]}; publish it again: bag keys rotate alice --relay ${R}`,
     )
     expect(['alice.json', 'alice.rotation.json'].map((f) => existsSync(join(dir, 'keys', f)))).toEqual([
       true,
@@ -388,7 +462,7 @@ describe('ac init', () => {
     await expect(init(['bob', '--relay', R, '--dir', half], term(net))).rejects.toMatchObject({
       code: 'EEXIST',
       message: expect.stringContaining(
-        'bob.rotation is held, but not bob: an ac init or restore did not finish',
+        'bob.rotation is held, but not bob: an bag init or restore did not finish',
       ),
     })
   })
@@ -413,7 +487,7 @@ describe('ac restore', () => {
       `published key ${address} ${R}`,
       'restored alice',
       'recovery: printed sheet confirmed',
-      `next: ac keygen alice-agent --custody agent --principal alice, then ac login --as alice-agent --relay ${R}`,
+      `next: bag keygen alice-agent --custody agent --principal alice, then bag login --as alice-agent --relay ${R}`,
     ])
     const after = held(net, address)
     // The record names no sealing key before or after; the restore's own epoch 1 is a new key record.

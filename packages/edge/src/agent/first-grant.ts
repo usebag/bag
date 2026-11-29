@@ -36,7 +36,7 @@ export async function clampLife<T>(life: number, attempt: (life: number) => Prom
  * Asks for the first grant of `session` on a fresh connection from `connect` (closed after each ask). With `exp` null
  * it asks for the window's longest life (WINDOW_MAX) and, while the agent says exp-not-monotone (the login window
  * ends sooner), for half of it, down to a minute; no prompt is shown for a refused shape. Returns the agent's reply,
- * or null when no agent answers (no ac login yet, or the window ended).
+ * or null when no agent answers (no bag login yet, or the window ended).
  */
 export async function requestGrant(
   connect: () => Pick<AgentClient, 'grant' | 'close'>,

@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { Edge, EdgeOptions } from '@usebag/edge'
+import { type Edge, type EdgeOptions, GUARD_OFF_LINE } from '@usebag/edge'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { tempDir, testIo } from './support/io.ts'
 import { MemoryRelay } from './support/relay.ts'
@@ -85,5 +85,49 @@ describe('--allow-private-relays (L5)', () => {
     expect([off?.edge.guard.allows(PRIVATE), on?.edge.guard.allows(PRIVATE)]).toEqual([false, true])
     expect([off?.edge.guard.allows(RELAY), on?.edge.guard.allows(RELAY)]).toEqual([true, true])
     expect(await off?.edge.guard.refusal(PRIVATE)).toMatchObject({ range: 'private' })
+  })
+
+  it("send: a private relay that alice's own address record lists, as her home holds it, is her own: reached with no flag", async () => {
+    const w = await world()
+    const rotated = await cli(
+      w.io,
+      'keys',
+      'rotate',
+      'alice',
+      '--relay',
+      RELAY,
+      '--relay',
+      PRIVATE,
+      '--dir',
+      w.dir,
+    )
+    expect(rotated.code).toBe(0)
+    const sent = await w.send()
+    expect([sent.code, sent.out[1], sent.err]).toEqual([0, `published ${PRIVATE} tries=1`, []])
+    expect(seen.at(-1)?.options.ownRelays).toEqual([RELAY, PRIVATE])
+  })
+
+  it('the flag writes one line to stderr, and a relay given with a query or a fragment is usage', async () => {
+    const w = await world()
+    const allowed = await w.send('--allow-private-relays')
+    expect([allowed.code, allowed.err]).toEqual([0, [GUARD_OFF_LINE]])
+    expect(allowed.out.join('\n')).not.toContain(GUARD_OFF_LINE)
+    for (const bad of [`${RELAY}/?x=1`, `${RELAY}#f`]) {
+      const ran = await cli(
+        w.io,
+        'lookup',
+        'domain:acme.test',
+        '--as',
+        'alice',
+        '--relay',
+        bad,
+        '--dir',
+        w.dir,
+      )
+      expect([ran.code, ran.err[0]]).toEqual([
+        1,
+        `bag: usage: ${bad}: a relay URL takes no query (?) and no fragment (#)`,
+      ])
+    }
   })
 })

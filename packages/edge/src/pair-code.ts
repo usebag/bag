@@ -1,6 +1,6 @@
 import { hkdfSync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { guardCheck, type RelayGuard } from './net.ts'
+import { guarded, type RelayGuard } from './net.ts'
 import type { PairOpen, PairReach, RelayClient, Rng } from './ports.ts'
 
 // The short word code: `<nameplate>-<word>-<word>-<word>`, and
@@ -77,8 +77,7 @@ export async function openRendezvous(
   open: PairOpen,
   guard?: RelayGuard,
 ): Promise<string | null> {
-  await guardCheck(guard, url)
-  return client.pairOpen === undefined ? null : client.pairOpen(url, open)
+  return guarded(guard, url, () => (client.pairOpen === undefined ? null : client.pairOpen(url, open)))
 }
 
 /** The reach open under `nameplate` at `url`, or null when none is (or the client offers no pair call); guarded so. */
@@ -88,6 +87,5 @@ export async function claimRendezvous(
   nameplate: string,
   guard?: RelayGuard,
 ): Promise<PairReach | null> {
-  await guardCheck(guard, url)
-  return client.pairClaim === undefined ? null : client.pairClaim(url, nameplate)
+  return guarded(guard, url, () => (client.pairClaim === undefined ? null : client.pairClaim(url, nameplate)))
 }

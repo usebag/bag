@@ -10,7 +10,10 @@ all-features = false
 # and so does a yanked version. An exception goes in `ignore` with the advisory id and a dated reason.
 db-urls = ["https://github.com/rustsec/advisory-db"]
 yanked = "deny"
-ignore = []
+ignore = [
+  # Each ignore needs its premise in scripts/check-advisory-ignores.py, which the gate runs beside cargo deny.
+  { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 5.0.0: the fault is in the AVX-512 backend, which no build of ours compiles (no target-cpu, target-feature or backend cfg in any build input); the fixed 5.1.0 is under the 7-day cooldown until 2026-12-06; remove by 2026-12-06 and take 5.1.0" },
+]
 
 [licenses]
 # The licences the tree uses, all permissive; a crate offered under several (an OR expression) passes when one is

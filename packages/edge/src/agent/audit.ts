@@ -26,7 +26,7 @@ export interface AgentAuditEntry {
 }
 
 /**
- * The `sign` line: the hop's digest, the requester (null for `ac grant`, a non-session client), the principal,
+ * The `sign` line: the hop's digest, the requester (null for `bag grant`, a non-session client), the principal,
  * and the hop's shape by counts. Never a key, and never a caveat's text.
  */
 export function signEntry(reason: AgentAuditReason, hop: UnsignedHop, from: string | null): AgentAuditEntry {

@@ -10,7 +10,8 @@ import {
   telemetryDue,
 } from '@usebag/edge'
 import { EnterpriseError } from '@usebag/enterprise-client'
-import { CliError, UsageError } from './args.ts'
+import { CliError, startRun, UsageError } from './args.ts'
+import { causeWords, transportOf } from './causes.ts'
 import { address } from './commands/address.ts'
 import { audit } from './commands/audit.ts'
 import { cardHook } from './commands/card-hook.ts'
@@ -60,6 +61,15 @@ export const USAGE = `bag: the bag v0 command line (pre-release)
 
 usage: ${programName('bag', 'packages/cli/src/main.ts')} <command> [options]
 
+  --allow-private-relays, on each command that takes it: bag checks a relay's address before it calls it and refuses
+      one on a private, loopback or special-purpose address that is not one of your relays (a relay you give, or one
+      your own address record lists). The flag turns that check off for every relay the run calls, the relays other
+      people's records name included, and the run writes one line to stderr saying the check is off. Use it only on
+      a closed network where every peer is trusted. A relay you give takes no query (?) and no fragment (#)
+  --relay <url>... on send, resend, held, inbox, lookup, pair and peer may be given more than once (at most 64): each
+      relay you give is one of yours for that run, matched by its whole address, path included, and kept nowhere.
+      send, resend and held send through the first; the others are yours for the address check only
+
   keygen <name> [--custody file|keychain] [--keychain <file>] [--keychain-access prompt|security] [--new] [--local] [--dir <home>]
       a signing key and a separate sealing key; prints the address only. On a home that holds identities already, a
       new name needs --new (else exists). --local: on this machine only, relays [] and its first records kept
@@ -71,16 +81,19 @@ usage: ${programName('bag', 'packages/cli/src/main.ts')} <command> [options]
       when a default keychain exists (prompt access; one stderr line says so), else a key file
   keygen <name> --custody agent --principal <identity> [--recovery personal|none] [--dir <home>]
       the agent identity <name>: a pointer of the public address and sealing key of the key file or keychain
-      identity <identity>, no new key, and with --recovery its recovery setting; ac login <name> then holds it
-  init <name> --relay <url> [--custody file|keychain] [--accept-loss | --reprint] [--dir <home>]
-      a person's identity with its recovery sheet, printed once on a terminal: the three seeds, the relay and an
-      8-character checksum typed back; only then are the keys stored and the address record published (else
-      single-copy, nothing written). --accept-loss: no sheet, the exact phrase instead. --reprint: the held sheet
-      again, its checksum typed back clears a stale copy
-  restore <name> [--relay <url>] [--custody file|keychain] [--dir <home>]
-      the identity back from its sheet, typed on a terminal with the echo off: refused on a bad checksum before any
-      network call, on a record that revokes it, and stale on a record of other keys; asks before publishing when
-      no relay holds a record
+      identity <identity>, no new key, and with --recovery its recovery setting; bag login <name> then holds it
+  init <name> --relay <url>... [--custody file|keychain] [--accept-loss | --reprint] [--dir <home>]
+      a person's identity with its recovery sheet, printed once on a terminal: the three seeds, the first relay and
+      an 8-character checksum typed back; only then are the keys stored and the address record published (else
+      single-copy, nothing written). --relay may be given more than once (at most 64): the record names every relay
+      given, in order, and is offered to each; one that does not take it is a "failed address" line and exit 3,
+      with the line that offers it again; it fails only when none takes it. --accept-loss: no sheet, the exact
+      phrase instead. --reprint: the held sheet again, its checksum typed back clears a stale copy
+  restore <name> [--relay <url>...] [--custody file|keychain] [--dir <home>]
+      the identity back from its sheet, typed on a terminal with the echo off, its record looked up at each --relay
+      given, then at the sheet's: refused on a bad checksum before any network call, on a record that revokes it,
+      and stale on a record of other keys; asks before publishing when no relay holds a record; the record is
+      offered to each of its relays, as init offers it
   address <name> [--dir <home>]
       prints the address of an identity
   keys list [--dir <home>]
@@ -98,7 +111,7 @@ usage: ${programName('bag', 'packages/cli/src/main.ts')} <command> [options]
   keys prune <name> [--dir <home>]
       replaces the identity's long-term sealing key by a fresh random seed that no record names, once epoch 1 is
       deleted; refused for an agent identity, an org, a group admin, an identity with no epoch, one that holds
-      epoch 1 and one an ac login window holds
+      epoch 1 and one an bag login window holds
   login --as <name> --relay <url>... [--window <seconds>] [--dir <home>]
       opens a window, at most 8 hours (the default), in which the agent holds the principal <name>'s keys and
       answers sessions on <home>/agent.sock; runs on a terminal until logout, SIGINT, SIGHUP, SIGTERM or the
@@ -111,7 +124,7 @@ usage: ${programName('bag', 'packages/cli/src/main.ts')} <command> [options]
       gives a session its first grant: the agent prints it on its terminal and signs only after one y there;
       --chain (on a device, the hop P -> D) is printed before it
   grant --as <name> --device <name|address> [--caveat <caveat>...] --exp <unix seconds|+seconds> [--dir <home>]
-      the device hop P -> D, at most 30 days, for a key paired with ac peer, signed after one y at the agent;
+      the device hop P -> D, at most 30 days, for a key paired with bag peer, signed after one y at the agent;
       printed as a chain of one hop to carry to the device by hand
   logout --as <name> [--dir <home>]
       ends the window, drops every grant, and revokes the sessions' keys on the wire; on a device it signs nothing
@@ -186,9 +199,11 @@ usage: ${programName('bag', 'packages/cli/src/main.ts')} <command> [options]
       times a day, for a person to install; they write nothing
       While a login window of the home holds the identity it skips a cycle with "held window-open <address>" and
       tries again after 60 s (--once: refused window-open)
-  publish <relay-url> <record-file> [--dir <home>]
+  publish <relay-url> <record-file> [--allow-private-relays] [--dir <home>]
       publishes a signed record; an address record of an identity a login window of the home holds is refused
-      (window-open), as record address and record keep refuse it: logout would overwrite it
+      (window-open), as record address and record keep refuse it: logout would overwrite it. An address record that
+      revokes goes to every relay it lists too; a listed relay on a private or loopback address that is not
+      <relay-url> is refused (see --allow-private-relays above), and named with the others that did not take it
   delegate --from <name> --to <address> [--caveat <caveat>...] --exp <unix seconds|+seconds> [--chain <in.json>] --out <chain.json> [--dir <home>]
       one hop from the identity <name> to <address>, under the caveats it adds, appended to --chain when given;
       writes the chain and prints the subject, then "root <address> hops <n> exp <seconds> caveats <JSON list>"
@@ -211,15 +226,15 @@ usage: ${programName('bag', 'packages/cli/src/main.ts')} <command> [options]
       address, changed only with --replace, which keeps the old one as former; list prints "<name> <address>" and a
       "  former <address> replaced <unix>" line per former address. Names are resolved here, never sent on the wire
   send --to <name|label|address> --body <json|@-|@file> [--type <type>] [--org <domain>]   with a live enterprise session: the rest its own
-  send --as <name> --to <name|address|handle>... --relay <url> --body <json|@-|@file> [--type <type>] [--auth <chain.json>] [--thread <id> [--prev <id>...]] [--policy <file>] [--members <file>] [--allow-private-relays] [--org <domain>] [--dir <home>]
+  send --as <name> --to <name|address|handle>... --relay <url>... --body <json|@-|@file> [--type <type>] [--auth <chain.json>] [--thread <id> [--prev <id>...]] [--policy <file>] [--members <file>] [--allow-private-relays] [--org <domain>] [--dir <home>]
       one envelope to every recipient, signed by <name>: as its own root, or with --auth as a session under the
       chain delegate wrote (whose last hop is to <name>); --to takes a name from the name book (else, with an
       enterprise session, an agent's label in the org's directory), an address, or a handle such as jane@acme.example,
       resolved through the domain's TXT record, its org record and the handle record the org signs (resolve-failed
       naming the step, or revoked; name-unknown for a name neither knows); prints its id and each target's state. A
-      recipient relay on a private or loopback address other than --relay is refused unless --allow-private-relays
-      is given; with --members, a recipient the org denies is policy-refused, a send a breaker trips "held <id> <rule>"
-  resend --as <name> --relay <url> [--id <id>] [--members <file>] [--policy <file>] [--auth <chain.json>] [--allow-private-relays] [--dir <home>]
+      recipient relay on a private or loopback address that is not one of your relays is refused (see
+      --allow-private-relays above); with --members, a recipient the org denies is policy-refused, a send a breaker trips "held <id> <rule>"
+  resend --as <name> --relay <url>... [--id <id>] [--members <file>] [--policy <file>] [--auth <chain.json>] [--allow-private-relays] [--dir <home>]
       one flush of the identity's outbox, as a running edge makes: the exact bytes of every due target, through the
       outbox's retry and failover, the same id. --id first seals that envelope's failed targets again. Prints each
       envelope as send does, and "waiting <to,...> tries=<n> next_at=<n>" per send that has not resolved, or "nothing
@@ -238,7 +253,7 @@ usage: ${programName('bag', 'packages/cli/src/main.ts')} <command> [options]
       terminal (no-tty otherwise): the row, a question, then "<seq> <state> <reason>". Each accepted message
       moves the mtime of the doorbell, <home>/state/<name>/doorbell (empty, 0600); --doorbell-path prints
       "doorbell <absolute path>" first
-  held list | held release <id> | held drop <id>   --as <name> --relay <url> [--members <file>] [--policy <file>] [--auth <chain.json>] [--allow-private-relays] [--dir <home>]
+  held list | held release <id> | held drop <id>   --as <name> --relay <url>... [--members <file>] [--policy <file>] [--auth <chain.json>] [--allow-private-relays] [--dir <home>]
       the held sends, "<id> <rule> <type> <to,...>"; release (--members: the deny list again) and drop as above
   inbox --watch [--exec <cmd> [--exec-timeout <s>]] --as <name> --relay <url>... [inbox's options but --once, --quarantined, release, drop]
       the live inbox, each accept line printed at once; reject, waiting and quarantined lines go to stderr. --exec runs <cmd>
@@ -441,12 +456,15 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
   const start = performance.now()
   let exit = 1
   let code = 'ok'
+  startRun()
   try {
     exit = await dispatch(argv, io)
     return exit
   } catch (e) {
     code = codeOf(e)
-    io.err(`bag: ${code}: ${detailOf(e, code)}`)
+    // A relay call with no answer: the transport's code is in the detail, and its words follow.
+    const transport = transportOf(e)
+    io.err(`bag: ${code}: ${detailOf(e, code)}${transport === null ? '' : `; ${causeWords(transport)}`}`)
     if (e instanceof UsageError)
       io.err(`run "${programName('bag', String(process.argv[1]))} help" for the commands`)
     const own = e instanceof EnterpriseError ? e.exit : 1

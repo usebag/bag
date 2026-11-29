@@ -15,7 +15,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { loadKeys } from '../src/home.ts'
 import { T0, type TestIo, tempDir, testIo } from './support/io.ts'
 import { Network } from './support/network.ts'
-import { cli, type Ran } from './support/run.ts'
+import { cli, guardOffSaid, type Ran } from './support/run.ts'
 
 // Lines L1 to L6 for the group commands: the admin's home, two
 // members' homes and an outsiders' home, each its own --dir, on two in-process relays by URL (support/network.ts,
@@ -34,7 +34,8 @@ const io = testIo(net)
 const dirs = { admin: '', bob: '', carol: '', out: '', cold: '' }
 const who = { team: '', bob: '', carol: '', alice: '', dave: '', cold: '', solo: '' }
 
-const run = (dir: string, ...argv: string[]): Promise<Ran> => cli(io, ...argv, '--dir', dir, P)
+const run = (dir: string, ...argv: string[]): Promise<Ran> =>
+  cli(io, ...argv, '--dir', dir, P).then(guardOffSaid)
 const admin = (...argv: string[]): Promise<Ran> => run(dirs.admin, 'group', ...argv)
 const groupInbox = (as: 'bob' | 'carol', ...more: string[]): Promise<Ran> =>
   run(dirs[as], 'inbox', '--as', as, '--relay', M, '--group', 'team', '--once', ...more)
@@ -171,10 +172,37 @@ describe('the group commands, an admin and two members on two relays', () => {
     const own = await post(dirs.admin, 'team', who.team, '{"n":0}')
     expect(parseEnvelope(net.at(G).envelopes.get(own.out[0] as string) as Uint8Array).auth).toEqual([])
     // A --to of two recipients never takes the hop: carol's own root is refused at the group's mailbox.
-    const two = await post(dirs.carol, 'carol', 'team', '{}', '--to', who.bob, '--relay', M)
+    // Sent through M: a send goes through its first --relay.
+    const at = (dir: string, as: string, ...to: string[]) =>
+      run(
+        dir,
+        'send',
+        '--as',
+        as,
+        ...to.flatMap((t) => ['--to', t]),
+        '--relay',
+        M,
+        '--type',
+        'chat.v1',
+        '--body',
+        '{}',
+      )
+    const two = await at(dirs.carol, 'carol', 'team', who.bob)
     expect(two.err[0]).toMatch(/^bag: root-not-accepted: /)
     // A run of the member's own mailbox reads other mail as before, beside the group's keys.
-    expect((await post(dirs.out, 'alice', who.bob, '{"direct":1}', '--relay', M)).code).toBe(0)
+    const direct1 = [
+      '--as',
+      'alice',
+      '--to',
+      who.bob,
+      '--relay',
+      M,
+      '--type',
+      'chat.v1',
+      '--body',
+      '{"direct":1}',
+    ]
+    expect((await run(dirs.out, 'send', ...direct1)).code).toBe(0)
     const direct = await groupInbox('bob', '--trust-root', who.alice)
     expect(direct.out.filter((l) => l.includes('{"direct":1}'))).toHaveLength(1)
     expect(

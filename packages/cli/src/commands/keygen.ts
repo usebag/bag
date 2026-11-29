@@ -8,7 +8,7 @@ import type { Io } from '../io.ts'
 export { HOLDS_IDENTITIES, heldIdentities } from '@usebag/home'
 
 /** keygen's one stderr line: its identity has no second copy. */
-export const NO_RECOVERY = 'keygen: no recovery copy; for sessions and tests (people: ac init)'
+export const NO_RECOVERY = 'keygen: no recovery copy; for sessions and tests (people: bag init)'
 
 /**
  * keygen's custody when --custody is not given: the keychain on macOS (io.platform darwin) for a person at a terminal

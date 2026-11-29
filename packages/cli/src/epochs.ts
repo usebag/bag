@@ -24,6 +24,7 @@ import {
   readRecoveryState,
 } from '@usebag/edge'
 import { CliError } from './args.ts'
+import { causeText, transportOf } from './causes.ts'
 import { cliAudit, epochStore } from './home.ts'
 import { refuseLocalOnly } from './identities.ts'
 import type { Io } from './io.ts'
@@ -132,7 +133,9 @@ export interface RotateOptions {
  */
 export function laggingLines(io: Io, address: string, lagging: readonly Lagging[]): void {
   for (const l of lagging) {
-    io.out(`failed ${l.kind} ${address} ${l.relay} ${l.code}`)
+    io.out(
+      `failed ${l.kind} ${address} ${l.relay} ${l.code}${l.cause === undefined ? '' : ` (${causeText(l.cause)})`}`,
+    )
     if (l.revokes) io.out(`incomplete revocation ${address} ${l.relay} ${l.code}: ${INCOMPLETE_REVOCATION}`)
   }
 }
@@ -155,10 +158,12 @@ export async function rotateEpoch(io: Io, o: RotateOptions): Promise<KeyRotation
       try {
         await client.publish(url, serializeRecord(record))
       } catch (e) {
-        const step = o.step?.(url) ?? `ac keys rotate ${o.name} --relay ${url}`
+        const step = o.step?.(url) ?? `bag keys rotate ${o.name} --relay ${url}`
+        const t = transportOf(e)
+        const why = t === null ? '' : ` (${causeText(t)})`
         throw new CliError(
           relayCode(e),
-          `${url} did not take the ${record.kind} record of ${address}; publish it again: ${step}`,
+          `${url} did not take the ${record.kind} record of ${address}${why}; publish it again: ${step}`,
         )
       }
       io.out(`published ${record.kind} ${address} ${url}`)

@@ -129,7 +129,7 @@ export class NameBook {
     if (known !== undefined && known !== address)
       throw new HomeError(
         'name-exists',
-        `${name} is ${known}: pair under another name, pass that address as --for to pair the same peer again, or change it with ac name`,
+        `${name} is ${known}: pair under another name, pass that address as --for to pair the same peer again, or change it with bag name add --replace`,
       )
   }
 

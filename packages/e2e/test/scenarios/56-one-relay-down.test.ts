@@ -134,7 +134,8 @@ describe('e2e scenario 56: one listed relay down', () => {
     ]
     const file = join(home, 'revoking.json')
     await cli('record', 'address', 'bob', ...relays, '--sealing-key', '--revoke', gone, '--out', file, ...dir)
-    expect((await cli('publish', w.url, file, ...dir)).code).toBe(0)
+    // Both stand-in relays are on loopback: the listed one is offered the record with the guard off.
+    expect((await cli('publish', w.url, file, '--allow-private-relays', ...dir)).code).toBe(0)
     expect(await r2.running().stop()).toBe(0)
 
     const down = await cli('keys', 'rotate', 'bob', ...relays, ...dir)

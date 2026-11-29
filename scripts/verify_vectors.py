@@ -45,6 +45,7 @@ import base64
 import copy
 import hashlib
 import hmac
+import ipaddress
 import json
 import math
 import re
@@ -78,6 +79,7 @@ FILES = (
     "hpke-rfc9180-subset.json",
     "discovery.json",
     "pair-code.json",
+    "net.json",
 )
 MAX_INT = 2**53 - 1
 TTL, SKEW = 604_800, 300
@@ -1529,7 +1531,75 @@ READ_LISTS: dict[str, frozenset[str]] = {
     "hpke-rfc9180-subset.json": frozenset({"cases"}),
     "discovery.json": frozenset({"presentation", "txt", "agreement", "handles", "cases", "invalid", "parse"}),
     "pair-code.json": frozenset(),
+    "net.json": frozenset({"classified", "unparsed", "registry"}),
 }
+
+
+# net.json (added 2026-11-28): the address classes both cores' tests read. A schema check, not a classification of its
+# own: Python's ipaddress has its own idea of "global", which differs on purpose from the guard's rule (every registry
+# block non-public, 64:ff9b::/96 as the IPv4 it carries), so an independent verdict would be wrong by design.
+NET_CLASSES = frozenset(
+    {
+        "public",
+        "unspecified",
+        "loopback",
+        "link-local",
+        "private",
+        "shared",
+        "ula",
+        "multicast",
+        "documentation",
+        "benchmarking",
+        "special",
+        "reserved",
+    }
+)
+NET_COUNTS = {"classified": 88, "unparsed": 21, "registry": 50}
+
+
+def is_ip_text(text: Any) -> bool:
+    """True for a string ipaddress reads as an IPv4 or IPv6 address (no zone id: the cases carry none)."""
+    if not isinstance(text, str) or "%" in text:
+        return False
+    try:
+        ipaddress.ip_address(text)
+    except ValueError:
+        return False
+    return True
+
+
+def check_net(f: dict[str, Any], t: Tally) -> None:
+    for key, n in NET_COUNTS.items():
+        t.run("net shape", f"net.json {key} count", lambda k=key, n=n: isinstance(f.get(k), list) and len(f[k]) == n)
+    classified = f.get("classified") or []
+    unparsed = f.get("unparsed") or []
+    registry = f.get("registry") or []
+    for i, row in enumerate(classified):
+        where = f"net.json classified {i} {row!r}"
+        t.run(
+            "net row",
+            where,
+            lambda r=row: isinstance(r, list) and len(r) == 2 and is_ip_text(r[0]) and r[1] in NET_CLASSES,
+        )
+    for i, text in enumerate(unparsed):
+        t.run("net row", f"net.json unparsed {i} {text!r}", lambda x=text: isinstance(x, str))
+    for i, row in enumerate(registry):
+        where = f"net.json registry {i}"
+
+        def block(r: Any = row) -> bool:
+            if not isinstance(r, dict) or set(r) != {"block", "inside", "public"} or not isinstance(r["block"], str):
+                return False
+            return all(isinstance(r[k], list) and all(is_ip_text(a) for a in r[k]) for k in ("inside", "public")) and (
+                len(r["inside"]) > 0
+            )
+
+        t.run("net row", where, block)
+    texts = [r[0] for r in classified if isinstance(r, list) and r]
+    t.run("net shape", "net.json classified without duplicates", lambda: len(texts) == len(set(texts)))
+    t.run("net shape", "net.json unparsed without duplicates", lambda: len(unparsed) == len(set(map(str, unparsed))))
+    blocks = [r.get("block") for r in registry if isinstance(r, dict)]
+    t.run("net shape", "net.json registry without duplicates", lambda: len(blocks) == len(set(blocks)))
+    t.run("net shape", "net.json unparsed holds no classified address", lambda: not set(texts) & set(map(str, unparsed)))
 
 
 def check_pair_code(f: dict[str, Any], t: Tally) -> None:
@@ -1614,6 +1684,8 @@ def check_file(name: str, f: dict[str, Any], t: Tally) -> None:
         check_discovery(f, t)
     elif name == "pair-code.json":
         check_pair_code(f, t)
+    elif name == "net.json":
+        check_net(f, t)
     else:
         check_rfc9180(f, t)
 

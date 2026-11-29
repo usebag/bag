@@ -90,14 +90,14 @@ describe('well-known: an org address record at https://<domain>/.well-known/bag/
       { fetchRecord: async (url, address, kind) => new TextEncoder().encode(`${url} ${address} ${kind}`) },
       { get },
     )
-    const publicGuard = new RelayGuard({ own: [], lookup: async () => ['203.0.113.9', '93.184.216.34'] })
+    const publicGuard = new RelayGuard({ own: [], lookup: async () => ['9.9.9.9', '93.184.216.34'] })
     expect(new TextDecoder().decode(await source.wellKnown('acme.com', publicGuard))).toBe('{}')
     expect(await source.handleRecord?.('bag.acme.com', 'missing@acme.com', publicGuard)).toBeNull()
     // Without a guard (a resolver built without one), the host is connected to as it resolves.
     await source.wellKnown('acme.com')
     expect(asked).toEqual([
-      ['https://acme.com/.well-known/bag/address.json', '203.0.113.9'],
-      ['https://bag.acme.com/.well-known/bag/handles/missing.json', '203.0.113.9'],
+      ['https://acme.com/.well-known/bag/address.json', '9.9.9.9'],
+      ['https://bag.acme.com/.well-known/bag/handles/missing.json', '9.9.9.9'],
       ['https://acme.com/.well-known/bag/address.json', null],
     ])
     // A host on the LAN is refused before any request.

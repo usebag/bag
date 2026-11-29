@@ -2,7 +2,7 @@
 // fetch that another party chose, such as a relay reading the well-known record of a domain an accept-from record
 // names, or an edge posting to the relays a recipient's record lists. Pure: it parses and classifies text and
 // resolves nothing; the caller resolves a host itself and passes every address it got. crates/ac-core/src/net.rs
-// classifies the same way, and both are tested on one table of cases.
+// holds the same table, and both are tested on one case file, spec/vectors/net.json.
 
 /** Where an address belongs: `public`, or the special-purpose range that makes it not public. */
 export type NetCategory =
@@ -35,8 +35,8 @@ export const NET_CATEGORIES: readonly NetCategory[] = [
   'reserved',
 ]
 
-// The IPv4 ranges that are not public, as [first octets, prefix length, category], checked in order (the IANA IPv4
-// special-purpose registry; 192.88.99.0/24 is the 6to4 anycast that RFC 7526 deprecated).
+// The ranges that are not public, as [first bytes, prefix length, category], in order: every block of the IANA IPv4 and
+// IPv6 Special-Purpose Address Registries (Last Updated 2025-10-09), its anycast blocks too, and multicast.
 const V4: readonly (readonly [readonly number[], number, NetCategory])[] = [
   [[0], 8, 'unspecified'],
   [[10], 8, 'private'],
@@ -46,8 +46,11 @@ const V4: readonly (readonly [readonly number[], number, NetCategory])[] = [
   [[172, 16], 12, 'private'],
   [[192, 0, 0], 24, 'special'],
   [[192, 0, 2], 24, 'documentation'],
+  [[192, 31, 196], 24, 'special'],
+  [[192, 52, 193], 24, 'special'],
   [[192, 88, 99], 24, 'reserved'],
   [[192, 168], 16, 'private'],
+  [[192, 175, 48], 24, 'special'],
   [[198, 18], 15, 'benchmarking'],
   [[198, 51, 100], 24, 'documentation'],
   [[203, 0, 113], 24, 'documentation'],
@@ -55,13 +58,13 @@ const V4: readonly (readonly [readonly number[], number, NetCategory])[] = [
   [[240], 4, 'reserved'],
 ]
 
-// The IPv6 ranges inside 2000::/3 that are not public, as [first bytes, prefix length, category]; everything outside
-// 2000::/3 that the checks before them leave is reserved.
+// IPv6 inside 2000::/3; everything outside it that the checks before them leave is reserved.
 const V6: readonly (readonly [readonly number[], number, NetCategory])[] = [
   [[0x20, 0x01, 0x0d, 0xb8], 32, 'documentation'],
   [[0x3f, 0xff], 20, 'documentation'],
   [[0x20, 0x01, 0x00], 23, 'special'],
   [[0x20, 0x02], 16, 'special'],
+  [[0x26, 0x20, 0x00, 0x4f, 0x80, 0x00], 48, 'special'],
 ]
 
 function inPrefix(bytes: Uint8Array, first: readonly number[], prefix: number): boolean {

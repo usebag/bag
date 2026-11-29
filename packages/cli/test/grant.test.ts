@@ -31,7 +31,7 @@ describe('ac grant', () => {
     }
     expect((await grant('jane-keys', '+60')).err[0]).toMatch(/^bag: usage: jane-keys is a file/)
     expect((await grant('jane', '+60')).err[0]).toBe(
-      `bag: agent-locked: no agent listens at ${join(h.dir, 'agent.sock')}: run ac login`,
+      `bag: agent-locked: no agent listens at ${join(h.dir, 'agent.sock')}: run bag login`,
     )
   })
 

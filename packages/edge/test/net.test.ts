@@ -16,7 +16,7 @@ import {
 
 // The private-address guard: the table, the parsers, and the guard's answers.
 
-describe('the address table: loopback, link-local, RFC 1918, ULA, multicast and unspecified, IPv4 and IPv6', () => {
+describe("the address table, the core's: IPv4 and IPv6", () => {
   it('classifies IPv4 addresses, with 0.0.0.0/8 unspecified and everything outside the table public', () => {
     const table: [string, string][] = [
       ['0.0.0.0', 'unspecified'],
@@ -34,18 +34,18 @@ describe('the address table: loopback, link-local, RFC 1918, ULA, multicast and 
       ['172.32.0.1', 'public'],
       ['192.169.1.1', 'public'],
       ['169.255.0.1', 'public'],
-      ['100.64.0.1', 'public'],
-      ['240.0.0.1', 'public'],
+      ['100.64.0.1', 'shared'],
+      ['240.0.0.1', 'reserved'],
       ['1.1.1.1', 'public'],
     ]
     for (const [ip, range] of table) expect(classifyAddress(ip), ip).toBe(range)
   })
 
-  it('classifies IPv6 addresses, an IPv4-mapped or IPv4-compatible one as the IPv4 it holds, and a zone id', () => {
+  it('classifies IPv6 addresses, an IPv4-mapped one as the IPv4 it holds, the compatible form reserved, and a zone id', () => {
     const table: [string, string][] = [
       ['::', 'unspecified'],
       ['::1', 'loopback'],
-      ['::2', 'unspecified'],
+      ['::2', 'reserved'],
       ['fe80::1', 'link-local'],
       ['febf::1', 'link-local'],
       ['fe80::1%en0', 'link-local'],
@@ -56,11 +56,11 @@ describe('the address table: loopback, link-local, RFC 1918, ULA, multicast and 
       ['::ffff:7f00:1', 'loopback'],
       ['::ffff:192.168.0.1', 'private'],
       ['::ffff:8.8.8.8', 'public'],
-      ['::127.0.0.1', 'loopback'],
-      ['fec0::1', 'public'],
+      ['::127.0.0.1', 'reserved'],
+      ['fec0::1', 'reserved'],
       ['2606:4700:4700::1111', 'public'],
-      ['1:2:3:4:5:6:7.7.7.7', 'public'],
-      ['a::b:1.2.3.4', 'public'],
+      ['1:2:3:4:5:6:7.7.7.7', 'reserved'],
+      ['a::b:1.2.3.4', 'reserved'],
     ]
     for (const [ip, range] of table) expect(classifyAddress(ip), ip).toBe(range)
     for (const text of ['example.com', '', '1.2.3', '01.2.3.4', '::g', '1::2::3']) {
@@ -68,7 +68,7 @@ describe('the address table: loopback, link-local, RFC 1918, ULA, multicast and 
     }
   })
 
-  it('classifies a NAT64 address (64:ff9b::/96) as the IPv4 its low 32 bits carry, in the same six classes', () => {
+  it('classifies a NAT64 address (64:ff9b::/96) as the IPv4 its low 32 bits carry, as the core does', () => {
     const table: [string, string][] = [
       ['64:ff9b::0a00:0001', 'private'],
       ['64:ff9b::a00:1', 'private'],
@@ -80,10 +80,10 @@ describe('the address table: loopback, link-local, RFC 1918, ULA, multicast and 
       ['64:ff9b::', 'unspecified'],
       ['64:ff9b::101:101', 'public'],
       ['64:ff9b::8.8.8.8', 'public'],
-      // Outside the /96: not NAT64 to this table, so read as before.
-      ['64:ff9b:0:0:0:1:a00:1', 'public'],
-      ['64:ff9a::a00:1', 'public'],
-      ['65:ff9b::a00:1', 'public'],
+      // Outside the /96: not NAT64, and outside 2000::/3, so reserved.
+      ['64:ff9b:0:0:0:1:a00:1', 'reserved'],
+      ['64:ff9a::a00:1', 'reserved'],
+      ['65:ff9b::a00:1', 'reserved'],
     ]
     for (const [ip, range] of table) expect(classifyAddress(ip), ip).toBe(range)
   })
@@ -150,7 +150,7 @@ describe('RelayGuard', () => {
     expect(await refused(guard, 'https://[2606:4700:4700::1111]')).toBeNull()
   })
 
-  it('resolves a name: refused when any address is non-public; allowed when all are public, or no answer', async () => {
+  it('resolves a name: refused when any address is non-public or there is none; allowed when all are public', async () => {
     const answers = new Map<string, readonly string[] | Error>([
       ['inside.test', ['10.0.0.7', 'fd00::7', '10.0.0.7']],
       ['mixed.test', ['93.184.215.14', '10.0.0.7']],
@@ -183,9 +183,14 @@ describe('RelayGuard', () => {
       detail: 'http://loop.test: loop.test resolves to a non-public address (loopback) among 1 answer',
     })
     expect(await refused(guard, 'http://nat64.test')).toBe('loopback')
-    for (const host of ['public.test', 'empty.test', 'odd.test', 'down.test']) {
-      expect(await refused(guard, `https://${host}`), host).toBeNull()
+    expect(await refused(guard, 'https://public.test')).toBeNull()
+    for (const host of ['empty.test', 'down.test']) {
+      expect(await guard.refusal(`https://${host}`), host).toEqual({
+        range: 'unresolved',
+        detail: `bag could not resolve ${host} itself: bag connects only to a relay address it has checked. If this relay is one of yours, name it as one of your relays.`,
+      })
     }
+    expect(await refused(guard, 'https://odd.test')).toBe('reserved')
     await expect(guard.check('http://inside.test')).rejects.toMatchObject({ code: 'resolve-failed' })
     await expect(guard.check('http://mixed.test')).rejects.toMatchObject({ code: 'resolve-failed' })
     await expect(guard.check('http://public.test')).resolves.toBeUndefined()
@@ -225,8 +230,8 @@ describe('connectTo: the address a discovery fetch connects to, the one the guar
     const own = new RelayGuard({ own: ['https://relay.acme.test'], lookup: async () => ['10.0.0.1'] })
     expect(await own.connectTo('https://relay.acme.test')).toBeNull()
     expect(await new RelayGuard({ own: [], allowPrivate: true }).connectTo('https://acme.test')).toBeNull()
-    const guard = new RelayGuard({ own: [], lookup: async () => ['not-an-ip', '203.0.113.9', '1.1.1.1'] })
-    expect(await guard.connectTo('https://acme.test/x')).toBe('203.0.113.9')
+    const guard = new RelayGuard({ own: [], lookup: async () => ['9.9.9.9', '1.1.1.1'] })
+    expect(await guard.connectTo('https://acme.test/x')).toBe('9.9.9.9')
     expect(await guard.connectTo('https://93.184.216.34/x')).toBe('93.184.216.34')
     const refused = await guard.connectTo('https://10.1.2.3/x').catch((e: unknown) => e)
     expect(refused).toBeInstanceOf(GuardRefused)
@@ -263,7 +268,7 @@ describe('connectTo: the address a discovery fetch connects to, the one the guar
       },
     })
     await expect(failing.connectTo('https://gone.acme.test')).rejects.toThrow(/does not resolve$/)
-    expect(await failing.refusal('https://gone.acme.test')).toBeNull()
+    expect(await failing.refusal('https://gone.acme.test')).toMatchObject({ range: 'unresolved' })
   })
 })
 

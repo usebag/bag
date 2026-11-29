@@ -6,7 +6,7 @@ import { rootHint, unpairedNote } from '../src/commands/send.ts'
 import { openEdge } from '../src/home.ts'
 import { type TestIo, tempDir, testIo } from './support/io.ts'
 import { MemoryRelay } from './support/relay.ts'
-import { cli } from './support/run.ts'
+import { cli, guardOffSaid } from './support/run.ts'
 
 // resend: one flush of an identity's outbox from the CLI (spec/SPEC.md §9 item 1, "kept so that `resend` sends the same
 // bytes"; §4.3, "`resend` on the same identity reaches it too"). Each command here opens the store and closes it, as a
@@ -59,9 +59,9 @@ const send = (w: World, ...more: string[]) =>
     'send',
     ...['--as', 'alice', '--to', w.bob, '--relay', R1, '--type', 'chat.v1', '--body', '{"n":1}'],
     ...['--dir', w.dir, ...more],
-  )
+  ).then(guardOffSaid)
 const resend = (w: World, ...more: string[]) =>
-  cli(w.io, 'resend', '--as', 'alice', '--relay', R1, '--dir', w.dir, ...more)
+  cli(w.io, 'resend', '--as', 'alice', '--relay', R1, '--dir', w.dir, ...more).then(guardOffSaid)
 const inbox = (w: World) =>
   cli(w.io, 'inbox', '--as', 'bob', '--relay', R1, '--once', '--dir', w.dir, '--trust-root', w.alice)
 

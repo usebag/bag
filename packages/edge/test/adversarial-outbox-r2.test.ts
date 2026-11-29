@@ -149,7 +149,7 @@ describe('a send no relay answers, a 403, and the audit line of an unreachable t
     expect(publishLines(audit, down)).toEqual([
       [
         'publish retry unreachable',
-        { relay: down, tries: 1, status: 0, next_at: T0 + 1, cause: UNREACHABLE },
+        { relay: down, tries: 1, status: 0, next_at: T0 + 1, cause: UNREACHABLE, transport: 'ECONNREFUSED' },
       ],
     ])
     console.log(

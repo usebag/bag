@@ -1,12 +1,11 @@
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { isIP, type LookupFunction } from 'node:net'
-import type { Duplex } from 'node:stream'
 import { connect as tlsConnect } from 'node:tls'
 import { AcError, handlePath, type RecordKind } from '@usebag/core'
 import { type RelayGuard, systemDns } from '../net.ts'
 import type { Dns, RecordSource, RelayClient } from '../ports.ts'
-import { proxyFor, proxyShown } from '../proxy.ts'
+import { proxyFor, tunnel } from '../proxy.ts'
 import { testZoneDns, testZoneFetch } from '../test-zone.ts'
 import { MAX_RESPONSE_BYTES } from './http-relay.ts'
 
@@ -90,35 +89,6 @@ export function originGet(env: Readonly<Record<string, string | undefined>>): Or
 
 /** The OriginGet of this process: originGet under its environment. */
 export const httpGet: OriginGet = originGet(process.env)
-
-/** A socket through `proxy` to `authority` (host:port) by CONNECT; resolve-failed naming the proxy when it refuses. */
-function tunnel(proxy: URL, authority: string, signal: AbortSignal): Promise<Duplex> {
-  const shown = proxyShown(proxy)
-  const user = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`
-  const auth =
-    proxy.username === '' ? {} : { 'proxy-authorization': `Basic ${Buffer.from(user).toString('base64')}` }
-  const request = proxy.protocol === 'https:' ? httpsRequest : httpRequest
-  return new Promise<Duplex>((resolve, reject) => {
-    const refused = (why: string): void => reject(new AcError('resolve-failed', `the proxy ${shown} ${why}`))
-    const req = request({
-      host: proxy.hostname,
-      port: proxy.port || (proxy.protocol === 'https:' ? 443 : 80),
-      method: 'CONNECT',
-      path: authority,
-      headers: { host: authority, ...auth },
-      signal,
-    })
-    req.on('connect', (res, socket) => {
-      if (res.statusCode === 200) resolve(socket)
-      else {
-        socket.destroy()
-        refused(`refused CONNECT to ${authority}: ${res.statusCode}`)
-      }
-    })
-    req.on('error', (e) => refused(`failed: ${(e as { code?: string }).code ?? e.message}`))
-    req.end()
-  })
-}
 
 /** One GET of `url` with `extra` options: a 200's body up to `cap`, or another status with none. */
 function answer(url: string, extra: object, signal: AbortSignal, cap: number): Promise<OriginAnswer> {

@@ -105,6 +105,7 @@ export {
   keepAcceptCopy,
   keepAddressCopy,
   lastAddress,
+  ownRelays,
 } from './custody/key-records.ts'
 export {
   newSeeds,
@@ -153,19 +154,30 @@ export {
 export {
   type AddressClass,
   classifyAddress,
+  currentPin,
+  GUARD_OFF_LINE,
   GuardRefused,
+  guarded,
+  guardedClient,
+  hasQueryOrFragment,
   hostOf,
   ipv4Bytes,
   ipv6Bytes,
   type Lookup,
+  pinFor,
   type Refusal,
   RelayGuard,
   type RelayGuardOptions,
+  type RelayPin,
   type ResolveTxt,
+  relayInputRefusal,
   relayKey,
+  setDefaultLookup,
   systemDns,
   systemLookup,
   txtDns,
+  unresolvedDetail,
+  withPin,
 } from './net.ts'
 export {
   heldSomewhere,

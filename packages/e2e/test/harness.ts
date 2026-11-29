@@ -47,6 +47,20 @@ import { startWellKnown, type WellKnownStub } from './well-known-stub.ts'
 
 export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 export const DEFAULT_RELAY_CMD = join(REPO, 'target', 'release', 'ac-relay')
+/**
+ * The relay built with the `test-flags` feature, for a scenario that passes one of TEST_FLAGS: AC_RELAY_TEST_CMD, or
+ * the build global-setup.ts makes (cargo build --release -p ac-relay --features test-flags into target/test-flags).
+ * Every other scenario runs AC_RELAY_CMD, the build as released, which has none of these flags.
+ */
+export const TEST_RELAY_CMD =
+  process.env.AC_RELAY_TEST_CMD || join(REPO, 'target', 'test-flags', 'release', 'ac-relay')
+/** The relay's three test-only flags, which only a build with the `test-flags` feature has. */
+export const TEST_FLAGS = ['--well-known-insecure-http', '--well-known-resolve', '--dns-resolve'] as const
+/** The relay command for these arguments: the test build when they name a test-only flag, else AC_RELAY_CMD. */
+export function relayCmd(args: readonly string[] = []): string {
+  const test = args.some((a) => (TEST_FLAGS as readonly string[]).includes(a))
+  return test ? TEST_RELAY_CMD : process.env.AC_RELAY_CMD || DEFAULT_RELAY_CMD
+}
 /** The one line the relay prints on stdout once it listens (spec/SPEC.md §8.1). */
 export const URL_LINE = /^AC_RELAY_URL=(http:\/\/127\.0\.0\.1:(\d+))$/
 
@@ -114,7 +128,8 @@ function exited(child: ChildProcess, ms: number): Promise<boolean> {
 
 /**
  * A relay for one scenario. With AC_RELAY_URL set, that relay (after a health probe) and nothing spawned, so
- * `relayArgs` do not apply. Otherwise AC_RELAY_CMD (default target/release/ac-relay) with --port 0,
+ * `relayArgs` do not apply. Otherwise relayCmd(relayArgs) (AC_RELAY_CMD, default target/release/ac-relay, or the
+ * test build for a test-only flag) with --port 0,
  * --db <dir>/relay.sqlite, --ttl, --skew, --log-ip full, --exit-on-stdin-eof and `relayArgs` (such as --bind and
  * --advertise), its stderr captured to <dir>/relay.stderr, its AC_RELAY_URL line read within 10 s. --log-ip full
  * keeps whole client addresses in the lines the scenarios read; a later --log-ip in
@@ -134,10 +149,10 @@ export async function startRelay(
     await res.arrayBuffer()
     return { url, spawned: false, child: null, stderr: () => '', extraStdout: [], stop: async () => null }
   }
-  const cmd = process.env.AC_RELAY_CMD || DEFAULT_RELAY_CMD
+  const cmd = relayCmd(relayArgs)
   if (!existsSync(cmd)) {
     throw new Error(
-      `no relay at ${cmd}: run cargo build --release -p ac-relay, or set AC_RELAY_CMD or AC_RELAY_URL`,
+      `no relay at ${cmd}: run cargo build --release -p ac-relay (with --features test-flags for a test-only flag), or set AC_RELAY_CMD, AC_RELAY_TEST_CMD or AC_RELAY_URL`,
     )
   }
   const errPath = join(dir, 'relay.stderr')

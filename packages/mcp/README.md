@@ -45,7 +45,7 @@ repository, and the server loads 8 packages of their tree, which a test gates (b
 
 `--session auto|<name> --principal <agent identity> --grant-caveat <caveat>...` replaces `--as`, `--auth` and `--mailbox`
 (`--grant-exp <unix s|+s>` is optional; none asks for 8 hours and halves the life until the login window admits it).
-The principal is an agent identity of the home (`ac keygen --custody agent`), and an `ac login` window must be open.
+The principal is an agent identity of the home (`bag keygen --custody agent`), and a `bag login` window must be open.
 `keygen --custody agent` puts the identity in the bag service's list, `<home>/identities.json`, when a relay is known
 (its install settings' or the list's first entry's); with none, the step that lists it is `bag identity relays <name>`,
 with `--relay` once for each relay the identity uses, run on a terminal, with one `y`.
@@ -60,14 +60,14 @@ Each server is its own agent session:
 - **Key and grant.** At the first start the server makes `<home>/keys/<name>.json` (file custody) and asks the agent for a
   grant (`AgentClient.grant`): the agent prints it with a request code and signs after a `y` there, one at a time. The
   server does not wait: until then every tool answers `grant-pending` with `<name>: waiting for y at the agent, request
-  <code>` (or `no agent of <principal> answers: run ac login`), and the code is also in
+  <code>` (or `no agent of <principal> answers: run bag login`), and the code is also in
   `<home>/state/<name>/grant-request.json` for a hook to print. Type `y` only when the code matches. The grant is kept at
   `<home>/state/<name>/grant.json`; the key file is removed at close.
 - **A grant lost later** (a logout, a new login, the window's end): a send or renewal that meets a closed agent socket, an
   `agent-locked`, or a refused sign or register finds it at once (an open refused `not-in-grant` triggers a probe), and a
   probe every five minutes at the latest. The server makes its key file again with a fresh key, asks a new grant for it
   (one more `y`), opens its edge again under it and registers its threads again, so replies on them still reach it.
-  The key is fresh because an explicit `ac logout` revokes the old one on the wire for days (SPEC 13.3, 13.5). A first
+  The key is fresh because an explicit `bag logout` revokes the old one on the wire for days (SPEC 13.3, 13.5). A first
   grant the agent refuses `revoked` (a key kept from before a logout) is asked once more under a fresh key. A key file
   the server did not make, and that no `grant.json` of the session names, is never replaced: its re-grant is refused
   `revoked`.
@@ -331,7 +331,7 @@ custody, never handed over a socket or from the old process, and never written a
   identity does not open. In a bag service the read is asynchronous: a dialog that is up blocks only that identity's
   open, and every other identity, connection and timer of the service runs on meanwhile. `--keychain-access security`
   (for a host no one watches) trusts `security` from the start.
-- **agent**: an agent pointer in `<home>/agent/`; the agent of an `ac login` window holds the keys, and the server
+- **agent**: an agent pointer in `<home>/agent/`; the agent of a `bag login` window holds the keys, and the server
   holds none (a raw-key operation answers `not-authorized`).
 
 `bag identity custody <name> --to keychain` moves an existing key file into the keychain on a terminal after one y:
@@ -376,7 +376,7 @@ Configuration comes from flags and the environment only, never from stdin.
 | `--allow-delegate` | list the `delegate` tool: at least one caveat, an expiry within 8 hours (off by default, and then the tool is not listed; above) |
 | `--allow-session-delegation` | a session may delegate on (off by default; above); without `--allow-delegate` it does nothing |
 | `--keep-alive-records` | re-sign and publish this identity's address and accept-from records at half the address record's `ttl` (off by default; a self-rooted principal only; below) |
-| `--allow-private-relays` | send to a peer's relay on a loopback, link-local or private address that is not one of `--relay` (the edge's `allowPrivateRelays`; off by default; below, "Relays on private addresses") |
+| `--allow-private-relays` | turns the relay address check off for every relay the server calls, other people's included (the edge's `allowPrivateRelays`; off by default; below, "Relays on private addresses") |
 | `--max-tool-seconds <n>` | the longest one `wait` or `ask` call blocks, 1 to 300 (default 25; below, "Host timeouts") |
 | `--progress-seconds <n>` | during a `wait` or `ask` call, a progress notification every `n` seconds, 0 to 300 (default 15; 0 sends none); only to a host whose call carries a `progressToken` (below, "Progress notifications") |
 | `--push <kind>` | repeatable, none by default: tell the host of each delivered message in one line (its id, sender and type, never the body): `log`, an MCP `notifications/message` at `info` once the client sets a level; `channel`, Claude Code's `notifications/claude/channel` (below, "Push to the host"); `resource`, the inbox as the MCP resource `bag://inbox/<name>` with `resources/updated` to a subscriber (below, "The inbox as a resource") |
@@ -788,7 +788,7 @@ or when no relay takes the new one, it looks again after 60 s, doubling to an ho
 after a lapse), or a relay's replay of one older than that copy, comes back from the copy at once, with its rotation key
 and revoked list, its next epoch published first. A relay that fails
 to answer is no sweep, and nothing is healed in an outage. An identity that published from this home and lost the copy publishes
-nothing (`no-held-record`: restore the home's backup, or `ac keys rotate --accept-loss` knowing the list is lost). A
+nothing (`no-held-record`: restore the home's backup, or `bag keys rotate <name> --relay <url> --accept-loss` knowing the list is lost). A
 copy made on another device may lag its revocations; `healed.stale_since` says when the recovery copy went stale.
 `status` shows `keep_alive`: `next_at`, `address_iat`, `accept_from_iat`, `healed` (`signed_at`, `stale_since`) and `last`
 (`at`, `outcome`, `published`, `failed`, `code`, and `lagging` and `incomplete` when there are any), with an outcome of
@@ -900,11 +900,11 @@ scenario yet. The end is read by identity: `onError` carries the error object th
 subscription of the edge's relay client throws its own. A local fault that ends a subscription without an error from
 the relay is not seen here; `edge_errors` has it.
 
-**Relays on private addresses** (the edge's guard): the edge refuses a relay URL on a loopback, link-local or private
-address unless it is one of the server's own `--relay` URLs, so a send to a peer whose record names only such another
-relay fails `resolve-failed`. `--allow-private-relays` passes the edge's `allowPrivateRelays` and lifts the guard for
-every relay, for a LAN or a tailnet with several relays; leave it off otherwise, since a record could then point the
-server at any address on its network. (Added 2026-10-25; until then the server had no such flag.)
+**Relays on private addresses** (the edge's guard): the edge checks a relay's address before it calls it, connects
+only to the address it checked, and refuses a relay on a loopback, link-local, private or special-purpose address
+unless it is one of the identity's own `--relay` URLs (matched by the whole relay address, its path included), so a send to a peer whose record names only such another relay fails `resolve-failed`.
+`--allow-private-relays` passes the edge's `allowPrivateRelays`: the check is then off for every relay the server
+calls, other people's included. Use it only on a closed network where every peer is trusted. (Added 2026-10-25; until then the server had no such flag.)
 
 ### The org policy
 
@@ -969,7 +969,7 @@ identity to trust (`node packages/cli/src/main.ts address <name>`).
 package:
 
 ```sh
-npx --yes --package=@usebag/bag@0.4.8 bag host install claude-code --as alice --relay <relay> --project <dir>
+npx --yes --package=@usebag/bag@0.4.9 bag host install claude-code --as alice --relay <relay> --project <dir>
 ```
 
 It first stages the package once per version in `<home>/package/versions/<version>/` (printing `wrote

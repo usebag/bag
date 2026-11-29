@@ -3,8 +3,8 @@ import { CliError, parse, str } from '../args.ts'
 import type { Io } from '../io.ts'
 import { openSender, reportSent, unpaired } from './send.ts'
 
-const [S, B] = [{ type: 'string' }, { type: 'boolean' }] as const
-const OPTIONS = { as: S, relay: S, id: S, members: S, policy: S, auth: S, dir: S, 'allow-private-relays': B }
+const [S, B, M] = [{ type: 'string' }, { type: 'boolean' }, { type: 'string', multiple: true }] as const
+const OPTIONS = { as: S, relay: M, id: S, members: S, policy: S, auth: S, dir: S, 'allow-private-relays': B }
 
 /** Past every next_at: the outbox's due list at this second is every target that has not ended. */
 const NEVER = Number.MAX_SAFE_INTEGER
