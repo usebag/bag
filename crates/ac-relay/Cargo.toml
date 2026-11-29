@@ -14,7 +14,7 @@ workspace = true
 ac-core = { path = "../ac-core" }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio", "ws"] }
 base64 = "=0.22.1"
-clap = { version = "=4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+clap = { version = "=4.6.9", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 getrandom = "=0.3.4"
 # The server side of each connection (src/server.rs): hyper with a timer, so that its header read timeout runs
 # (axum::serve sets no timer), and the tower glue. Already in Cargo.lock as axum's, with these features; it replaces
@@ -27,7 +27,7 @@ tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["fmt", "json", "std"] }
 # The HTTPS client of the domain resolver (src/resolver.rs): rustls on ring with webpki-roots, no gzip, no
 # cookies, no proxy support compiled in beyond ureq's own (turned off in code).
-ureq = { version = "=3.5.0", default-features = false, features = ["rustls"] }
+ureq = { version = "=3.5.2", default-features = false, features = ["rustls"] }
 
 [features]
 # The three test-only flags (--well-known-insecure-http, --well-known-resolve, --dns-resolve), for the crate's own
