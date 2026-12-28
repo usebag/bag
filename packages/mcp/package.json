@@ -15,7 +15,7 @@
     "test": "vitest run --coverage"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@usebag/core": "0.0.0",
     "@usebag/edge": "0.0.0",
     "@usebag/enterprise-client": "0.0.0",
