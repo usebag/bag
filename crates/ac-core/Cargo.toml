@@ -12,6 +12,6 @@ workspace = true
 
 [dependencies]
 ed25519-dalek = "=3.0.0"
-serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = { version = "=1.0.154", features = ["raw_value", "float_roundtrip"] }
-sha2 = { version = "=0.11.1", default-features = false }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.157", features = ["raw_value", "float_roundtrip"] }
+sha2 = { version = "=0.11.3", default-features = false }
